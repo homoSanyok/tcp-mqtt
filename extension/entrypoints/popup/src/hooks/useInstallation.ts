@@ -21,9 +21,13 @@ export function useInstallation(nativeHostError?: Error): ComponentState {
         if (active) {
           setState([true, !supportsStatus || nativeHostError !== undefined]);
         }
-      } catch {
+      } catch (error) {
         if (active) {
-          setState([false, false]);
+          const message = error instanceof Error ? error.message : String(error);
+          const registrationUnavailable = /native messaging host not found|native messaging host is forbidden/i.test(message);
+
+          console.warn('Could not read the native host status.', error);
+          setState([!registrationUnavailable, false]);
         }
       }
     }
