@@ -62,7 +62,30 @@ El host está disponible para [macOS con Apple Silicon y Linux x86-64](#macos-ap
 2. Haz clic en **Start bridge** y copia la dirección WSS del panel.
 3. En MQTTX Web, selecciona `wss://` y copia el nombre del host y el puerto de esa dirección en los campos **Host** y **Port**.
 
+<p align="center">
+  <img src="./extension/public/disconnected.png" width="320" alt="El puente está desconectado y el panel de tcp-mqtt muestra los ajustes de conexión al broker.">
+  <img src="./extension/public/connected.png" width="320" alt="El puente está conectado. El panel de tcp-mqtt muestra la dirección WSS local y los mensajes MQTT.">
+</p>
+
+### Error de conexión
+
+<p align="center">
+  <img src="./extension/public/connection-error.png" width="320" alt="El panel de tcp-mqtt muestra el estado Connection error">
+</p>
+
+> [!TIP]
+> Si aparece el error `local_wss_setup_required` al iniciar el puente, [instala el host para tu sistema operativo](#instalación-y-desinstalación-del-host) y vuelve a iniciar el puente.
+
 ## Instalación y desinstalación del host
+
+En el panel de la extensión, selecciona tu sistema operativo y copia el comando para instalar o desinstalar el host.
+
+<p align="center">
+  <img src="./extension/public/download.png" width="320" alt="Pantalla de instalación del host con un selector de sistema operativo y un botón para copiar el comando">
+  <img src="./extension/public/uninstall.png" width="320" alt="Pantalla de desinstalación del host con un selector de sistema operativo y un botón para copiar el comando">
+</p>
+
+Las capturas muestran las indicaciones anteriores. Puedes iniciar el puente justo después de instalar el host y desinstalarlo con Chrome abierto.
 
 Para la instalación manual, necesitas el ID de la extensión que aparece en `chrome://extensions`. Los comandos de abajo descargan el script y el binario del host desde el mismo commit de GitHub.
 
@@ -207,9 +230,6 @@ Abre Windows PowerShell como administrador con la misma cuenta que usa Chrome.
 ```
 
 </details>
-
-> [!TIP]
-> Si aparece el error `local_wss_setup_required` al iniciar el puente, instala el host para tu sistema operativo y vuelve a iniciar el puente.
 
 ## Desarrollo de la extensión
 

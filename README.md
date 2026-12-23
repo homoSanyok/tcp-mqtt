@@ -62,7 +62,30 @@ The host is available for [macOS on Apple Silicon and Linux x86-64](#macos-apple
 2. Click **Start bridge** and copy the WSS address from the popup.
 3. In MQTTX Web, select `wss://` and copy the hostname and port from that address into the **Host** and **Port** fields.
 
+<p align="center">
+  <img src="./extension/public/disconnected.png" width="320" alt="The bridge is disconnected and the broker connection settings are available in the tcp-mqtt popup.">
+  <img src="./extension/public/connected.png" width="320" alt="The bridge is connected. The tcp-mqtt popup shows the local WSS address and MQTT messages.">
+</p>
+
+### Connection error
+
+<p align="center">
+  <img src="./extension/public/connection-error.png" width="320" alt="The tcp-mqtt popup shows a Connection error status">
+</p>
+
+> [!TIP]
+> If you see `local_wss_setup_required` when starting the bridge, [install the host for your operating system](#installing-and-uninstalling-the-host) and start the bridge again.
+
 ## Installing and uninstalling the host
+
+In the extension popup, select your operating system and copy the command to install or uninstall the host.
+
+<p align="center">
+  <img src="./extension/public/download.png" width="320" alt="Host installation screen with an operating system selector and a button to copy the command">
+  <img src="./extension/public/uninstall.png" width="320" alt="Host uninstallation screen with an operating system selector and a button to copy the command">
+</p>
+
+The screenshots show the previous instructions. You can start the bridge immediately after installation and uninstall the host while Chrome is open.
 
 For manual installation, you’ll need the extension ID from `chrome://extensions`. The commands below download the script and the prebuilt host binary from the same GitHub commit.
 
@@ -207,9 +230,6 @@ Open Windows PowerShell as an administrator using the same account that runs Chr
 ```
 
 </details>
-
-> [!TIP]
-> If you see `local_wss_setup_required` when starting the bridge, install the host for your operating system and start the bridge again.
 
 ## Extension development
 
