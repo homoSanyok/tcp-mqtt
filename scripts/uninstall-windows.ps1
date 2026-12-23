@@ -11,6 +11,7 @@ $certificateDir = Join-Path $installDir 'certificates'
 if (-not (Test-Path -LiteralPath $bundledHost -PathType Leaf)) {
     throw "Host binary missing: $bundledHost"
 }
+Write-Host '[tcp-mqtt] Finding the installed localhost TLS certificates.'
 & $bundledHost --archive-install-certificate $installedHost
 if ($LASTEXITCODE -ne 0) {
     throw 'Could not read the localhost certificate.'
@@ -29,6 +30,7 @@ foreach ($file in $certificates) {
     try {
         $trustedPath = "Cert:\LocalMachine\Root\$($certificate.Thumbprint)"
         if (Test-Path -LiteralPath $trustedPath) {
+            Write-Host '[tcp-mqtt] Removing the localhost TLS certificate from the Windows system certificate store. This step requires administrator rights.'
             Remove-Item -LiteralPath $trustedPath
         }
     } finally {
@@ -36,6 +38,7 @@ foreach ($file in $certificates) {
     }
 }
 
+Write-Host '[tcp-mqtt] Removing the browser native messaging registrations.'
 foreach ($browserKey in 'Google\Chrome', 'Chromium') {
     $key = "HKCU:\Software\$browserKey\NativeMessagingHosts\com.tcp_mqtt.host"
     if ((Test-Path -LiteralPath $key) -and (Get-Item -LiteralPath $key).GetValue('') -eq $manifest) {
@@ -47,6 +50,7 @@ if ($LASTEXITCODE -ne 0) {
     throw 'Could not remove the native messaging manifest.'
 }
 
+Write-Host "[tcp-mqtt] Removing native host files from $installDir."
 foreach ($path in @($installedHost, (Join-Path $installDir 'localhost-tls.pem')) + $certificates.FullName) {
     if ($path -and (Test-Path -LiteralPath $path -PathType Leaf)) {
         Remove-Item -LiteralPath $path

@@ -35,9 +35,12 @@ nss_db=$legacy_nss_db
 if [[ ! -f "$legacy_nss_db/cert9.db" && -f "$current_nss_db/cert9.db" ]]; then
   nss_db=$current_nss_db
 fi
+status "Trusting the localhost TLS certificate in the browser's NSS database at $nss_db."
 mkdir -p -- "$nss_db"
 if [[ ! -f "$nss_db/cert9.db" ]]; then
   certutil -N --empty-password -d "sql:$nss_db"
+else
+  status 'If certutil asks for a password, enter the password for this NSS database.'
 fi
 nickname="tcp-mqtt localhost $fingerprint"
 if certutil -L -d "sql:$nss_db" -n "$nickname" >/dev/null 2>&1; then
@@ -47,10 +50,12 @@ else
 fi
 
 anchor_name="tcp-mqtt-localhost-$fingerprint.crt"
+status 'Trusting the localhost TLS certificate in the system trust store. sudo may ask for your password to authorize this change.'
 sudo install -m 644 -- "$public_certificate" "$system_anchors/$anchor_name"
 sudo "${refresh_trust[@]}"
 if [[ -n "$go_certificates_dir" ]]; then
   sudo ln -sfn -- "$system_anchors/$anchor_name" "$go_certificates_dir/$anchor_name"
 fi
+status "Registering the native host at $manifest."
 "$installed_host" --install-native-manifest "$extension_id" "$manifest"
 printf 'tcp-mqtt installed for Linux. Restart the browser.\n'

@@ -2,6 +2,10 @@
 
 manifest_name=com.tcp_mqtt.host.json
 
+status() {
+  printf '[tcp-mqtt] %s\n' "$1" >&2
+}
+
 die() {
   printf '%s\n' "$*" >&2
   exit 1
@@ -24,6 +28,7 @@ validate_extension_id() {
 
 prepare_host_install() {
   local staged_host certificate_name
+  status "Installing the native host at $installed_host."
   umask 077
   mkdir -p -- "$install_dir"
   staged_host=$(mktemp "$install_dir/.tcp-mqtt-host.XXXXXXXX")
@@ -32,11 +37,13 @@ prepare_host_install() {
     die "Could not install $installed_host."
   fi
 
+  status 'Preparing the localhost TLS certificate.'
   certificate_name=$("$installed_host" --prepare-install-certificate)
   public_certificate="$install_dir/certificates/$certificate_name"
 }
 
 remove_host_files() {
+  status "Removing native host files from $install_dir."
   rm -f -- "$installed_host" "$install_dir/localhost-tls.pem"
   local certificate
   for certificate in "$install_dir"/certificates/*.pem; do

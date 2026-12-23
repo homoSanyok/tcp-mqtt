@@ -24,7 +24,9 @@ profile=${3:-$profile}
 manifest="$profile/NativeMessagingHosts/$manifest_name"
 
 prepare_host_install
+status 'Trusting the localhost TLS certificate in the System keychain. sudo may ask for your macOS login password to authorize this change.'
 sudo /usr/bin/security add-trusted-cert -d -r trustRoot -p ssl \
   -k /Library/Keychains/System.keychain "$public_certificate"
+status "Registering the native host at $manifest."
 "$installed_host" --install-native-manifest "$extension_id" "$manifest"
 printf 'tcp-mqtt installed for macOS. Restart the browser.\n'
