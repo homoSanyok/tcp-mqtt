@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -22,11 +23,12 @@ import (
 )
 
 const (
-	localWSSHost     = "localhost"
-	localWSSIdentity = "tcp-mqtt localhost"
-	localWSSLifetime = 365 * 24 * time.Hour
-	localWSSRenewal  = 7 * 24 * time.Hour
-	localWSSTimeout  = 2 * time.Minute
+	localWSSHost          = "localhost"
+	localWSSIdentity      = "tcp-mqtt localhost"
+	localWSSLifetime      = 365 * 24 * time.Hour
+	localWSSRenewal       = 7 * 24 * time.Hour
+	localWSSTimeout       = 2 * time.Minute
+	localNSSVerifyTimeout = 5 * time.Second
 )
 
 func localWSSFile() (string, error) {
@@ -69,16 +71,13 @@ func localWebSocketTLS() (*webSocketTLSConfig, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load local WSS certificate: %w", err)
 	}
-	if _, err := certificate.Verify(x509.VerifyOptions{DNSName: localWSSHost}); err != nil {
-		return nil, fmt.Errorf("verify local WSS certificate in system trust store: %w", err)
+	if err := verifyLocalWSSTrust(certificate); err != nil {
+		return nil, fmt.Errorf("verify local WSS certificate trust: %w", err)
 	}
 	return &webSocketTLSConfig{CertFile: path, KeyFile: path}, nil
 }
 
 func setupLocalWSS() error {
-	if runtime.GOOS != "darwin" {
-		return errors.New("run the tcp-mqtt installer to configure local WSS trust")
-	}
 	path, err := localWSSFile()
 	if err != nil {
 		return err
@@ -87,10 +86,29 @@ func setupLocalWSS() error {
 	if err != nil {
 		return err
 	}
-	if _, err := certificate.Verify(x509.VerifyOptions{DNSName: localWSSHost}); err == nil {
+	if err := verifyLocalWSSTrust(certificate); err == nil {
 		return nil
 	}
 	return trustLocalWSSCertificate(certificate)
+}
+
+func verifyLocalWSSTrust(certificate *x509.Certificate) error {
+	if runtime.GOOS == "linux" {
+		nss, err := localNSSDatabase()
+		if err != nil {
+			return err
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), localNSSVerifyTimeout)
+		defer cancel()
+		nickname := localNSSNickname(certificate)
+		if !nss.contains(ctx, nickname, certificate) {
+			return errors.New("localhost certificate is missing from Chromium's NSS database")
+		}
+		_, err = nss.run(ctx, "-V", "-n", nickname, "-u", "V")
+		return err
+	}
+	_, err := certificate.Verify(x509.VerifyOptions{DNSName: localWSSHost})
+	return err
 }
 
 func prepareLocalWSSCertificate(path string) (*x509.Certificate, error) {
@@ -178,9 +196,9 @@ func createLocalWSSCertificate(path string) error {
 }
 
 func trustLocalWSSCertificate(certificate *x509.Certificate) error {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return err
+	if !bytes.Equal(certificate.RawSubject, certificate.RawIssuer) ||
+		certificate.CheckSignature(certificate.SignatureAlgorithm, certificate.RawTBSCertificate, certificate.Signature) != nil {
+		return errors.New("expected a self-signed tcp-mqtt localhost certificate")
 	}
 	publicPEM, err := os.CreateTemp("", "tcp-mqtt-localhost-*.pem")
 	if err != nil {
@@ -195,16 +213,101 @@ func trustLocalWSSCertificate(certificate *x509.Certificate) error {
 		return err
 	}
 
-	keychain := filepath.Join(home, "Library", "Keychains", "login.keychain-db")
 	ctx, cancel := context.WithTimeout(context.Background(), localWSSTimeout)
 	defer cancel()
-	command := exec.CommandContext(ctx, "/usr/bin/security", "add-trusted-cert", "-r", "trustRoot", "-p", "ssl", "-k", keychain, publicPEM.Name())
-	output, err := command.CombinedOutput()
+	switch runtime.GOOS {
+	case "darwin":
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return err
+		}
+		keychain := filepath.Join(home, "Library", "Keychains", "login.keychain-db")
+		_, err = runLocalTrustCommand(ctx, "/usr/bin/security", "add-trusted-cert", "-r", "trustRoot", "-p", "ssl", "-k", keychain, publicPEM.Name())
+		return err
+	case "windows":
+		systemRoot := os.Getenv("SystemRoot")
+		if !filepath.IsAbs(systemRoot) {
+			return errors.New("could not locate Windows System32")
+		}
+		certutil := filepath.Join(systemRoot, "System32", "certutil.exe")
+		_, err := runLocalTrustCommand(ctx, certutil, "-user", "-f", "-addstore", "Root", publicPEM.Name())
+		return err
+	case "linux":
+		nss, err := localNSSDatabase()
+		if err != nil {
+			return err
+		}
+		return nss.trust(ctx, certificate, publicPEM.Name())
+	default:
+		return errors.New("run the tcp-mqtt installer to configure local WSS trust")
+	}
+}
+
+func runLocalTrustCommand(ctx context.Context, executable string, args ...string) ([]byte, error) {
+	output, err := exec.CommandContext(ctx, executable, args...).CombinedOutput()
 	if ctx.Err() != nil {
-		return errors.New("timed out waiting for macOS certificate authorization")
+		return nil, fmt.Errorf("certificate trust command timed out: %w", ctx.Err())
 	}
 	if err != nil {
-		return fmt.Errorf("trust tcp-mqtt localhost certificate: %w (%s)", err, strings.TrimSpace(string(output)))
+		return nil, fmt.Errorf("%s: %w (%s)", filepath.Base(executable), err, strings.TrimSpace(string(output)))
 	}
-	return nil
+	return output, nil
+}
+
+type nssDatabase struct {
+	certutil string
+	dir      string
+}
+
+func localNSSDatabase() (nssDatabase, error) {
+	certutil, err := exec.LookPath("certutil")
+	if err != nil {
+		return nssDatabase{}, errors.New("install certutil (libnss3-tools on Debian/Ubuntu, nss-tools on Fedora/RHEL) and try again")
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nssDatabase{}, err
+	}
+	legacy := filepath.Join(home, ".pki", "nssdb")
+	current := filepath.Join(home, ".local", "share", "pki", "nssdb")
+	// Use the legacy path for older Chromium versions if neither database exists.
+	if _, err := os.Stat(filepath.Join(legacy, "cert9.db")); errors.Is(err, os.ErrNotExist) {
+		if _, err := os.Stat(filepath.Join(current, "cert9.db")); err == nil {
+			return nssDatabase{certutil: certutil, dir: current}, nil
+		}
+	}
+	return nssDatabase{certutil: certutil, dir: legacy}, nil
+}
+
+func localNSSNickname(certificate *x509.Certificate) string {
+	return fmt.Sprintf("%s %x", localWSSIdentity, sha256.Sum256(certificate.Raw))
+}
+
+func (nss nssDatabase) run(ctx context.Context, args ...string) ([]byte, error) {
+	return runLocalTrustCommand(ctx, nss.certutil, append(args, "-d", "sql:"+nss.dir)...)
+}
+
+func (nss nssDatabase) contains(ctx context.Context, nickname string, certificate *x509.Certificate) bool {
+	output, err := nss.run(ctx, "-L", "-n", nickname, "-r")
+	return err == nil && bytes.Equal(output, certificate.Raw)
+}
+
+func (nss nssDatabase) trust(ctx context.Context, certificate *x509.Certificate, publicPEM string) error {
+	if err := os.MkdirAll(nss.dir, 0700); err != nil {
+		return err
+	}
+	if _, err := os.Stat(filepath.Join(nss.dir, "cert9.db")); errors.Is(err, os.ErrNotExist) {
+		if _, err := nss.run(ctx, "-N", "--empty-password"); err != nil {
+			return err
+		}
+	} else if err != nil {
+		return err
+	}
+	nickname := localNSSNickname(certificate)
+	if nss.contains(ctx, nickname, certificate) {
+		_, err := nss.run(ctx, "-M", "-n", nickname, "-t", "P,,")
+		return err
+	}
+	_, err := nss.run(ctx, "-A", "-n", nickname, "-t", "P,,", "-i", publicPEM)
+	return err
 }

@@ -28,10 +28,12 @@ foreach ($file in $certificates) {
         [Convert]::FromBase64String($encoded)
     )
     try {
-        $trustedPath = "Cert:\LocalMachine\Root\$($certificate.Thumbprint)"
-        if (Test-Path -LiteralPath $trustedPath) {
-            Write-Host '[tcp-mqtt] Removing the localhost TLS certificate from the Windows system certificate store. This step requires administrator rights.'
-            Remove-Item -LiteralPath $trustedPath
+        foreach ($store in 'LocalMachine', 'CurrentUser') {
+            $trustedPath = "Cert:\$store\Root\$($certificate.Thumbprint)"
+            if (Test-Path -LiteralPath $trustedPath) {
+                Write-Host "[tcp-mqtt] Removing the localhost TLS certificate from the $store certificate store."
+                Remove-Item -LiteralPath $trustedPath
+            }
         }
     } finally {
         $certificate.Dispose()

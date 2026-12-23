@@ -147,7 +147,7 @@ export default defineBackground(() => {
     const authorizing = command.type === 'startBridge' && command.authorizeLocalWss;
     replyTimer = setTimeout(() => {
       if (authorizing) {
-        finish('Не дождались ответа от macOS. Повторите попытку.', 'localWss');
+        finish('Не дождались подтверждения доверия к сертификату. Повторите попытку.', 'localWss');
       } else {
         finish('Go-хост не ответил вовремя.');
       }
@@ -169,10 +169,7 @@ export default defineBackground(() => {
       return;
     }
     if (reply.errorCode === 'local_wss_setup_failed') {
-      const error = reply.error && /cancel|denied/i.test(reply.error)
-        ? 'macOS не подтвердила доверие. Нажмите кнопку ещё раз и подтвердите запрос.'
-        : reply.error ?? 'Не удалось настроить доверие к localhost.';
-      finish(error, 'localWss');
+      finish(reply.error ?? 'Не удалось настроить доверие к localhost.', 'localWss');
       return;
     }
     if (reply.id !== 'disconnect' && reply.error === 'unknown request type') {

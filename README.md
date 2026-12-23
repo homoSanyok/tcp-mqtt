@@ -74,7 +74,7 @@ The host is available for [macOS on Apple Silicon and Linux x86-64](#macos-apple
 </p>
 
 > [!TIP]
-> If you see `local_wss_setup_required` when starting the bridge, [install the host for your operating system](#installing-and-uninstalling-the-host) and start the bridge again.
+> If the popup asks you to trust the local WSS certificate, click **Trust certificate and start bridge** and approve any system prompt. On Linux, this requires NSS `certutil`.
 
 ## Installing and uninstalling the host
 

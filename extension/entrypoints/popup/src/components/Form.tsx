@@ -121,9 +121,8 @@ export function Form({ context, id }: FormProps): ReactNode {
             <Alert>
               <AlertTitle>Trust the local WSS certificate</AlertTitle>
               <AlertDescription id="local-wss-description">
-                To connect to <code>wss://localhost</code>, add the{' '}
-                <code>tcp-mqtt localhost</code> certificate to your macOS keychain.
-                This grants trust only to that certificate. If macOS prompts you, confirm to start the bridge.
+                Allow the host to add the <code>tcp-mqtt localhost</code> certificate to your trust store.
+                If your system asks for confirmation, approve the request to start the bridge.
               </AlertDescription>
               <Button
                 className="col-span-full justify-self-start"
@@ -133,7 +132,7 @@ export function Form({ context, id }: FormProps): ReactNode {
                 onClick={authorizeAndConnect}
               >
                 {authorizing && <LoaderCircleIcon className="motion-safe:animate-spin" aria-hidden="true" />}
-                {authorizing ? 'Waiting for macOS…' : 'Trust certificate and start bridge'}
+                {authorizing ? 'Waiting for certificate trust…' : 'Trust certificate and start bridge'}
               </Button>
             </Alert>
           )}
