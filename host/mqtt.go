@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -29,8 +30,9 @@ type mqttConfig struct {
 }
 
 type mqttSession struct {
-	client mqtt.Client
-	socket *webSocketSession
+	client              mqtt.Client
+	socket              *webSocketSession
+	reportBrokerFailure func(string)
 }
 
 func (s *mqttSession) isConnected() bool {
@@ -60,7 +62,15 @@ func (s *mqttSession) connect(cfg mqttConfig, tlsConfig *webSocketTLSConfig, bri
 		broker.Host = net.JoinHostPort(broker.Hostname(), defaultBrokerPort)
 	}
 	s.disconnect()
-	socket, err := startWebSocket(broker.Host, tlsConfig, bridgeOnly, cfg)
+	if bridgeOnly {
+		// The web client sends the MQTT CONNECT after the bridge starts.
+		// Check the broker's TCP address before reporting the bridge as ready.
+		if err := probeBroker(context.Background(), broker.Host); err != nil {
+			return fmt.Errorf("connect to MQTT broker: %w", err)
+		}
+	}
+
+	socket, err := startWebSocket(broker.Host, tlsConfig, bridgeOnly, cfg, s.reportBrokerFailure)
 	if err != nil {
 		return err
 	}
@@ -71,8 +81,8 @@ func (s *mqttSession) connect(cfg mqttConfig, tlsConfig *webSocketTLSConfig, bri
 
 	opts := mqttOptions(broker, cfg)
 	opts.SetDefaultPublishHandler(socket.forward)
-	opts.SetConnectionLostHandler(func(mqtt.Client, error) {
-		socket.close()
+	opts.SetConnectionLostHandler(func(_ mqtt.Client, err error) {
+		socket.failBroker(err)
 	})
 
 	client, err := dialMQTT(opts)
@@ -88,6 +98,16 @@ func (s *mqttSession) connect(cfg mqttConfig, tlsConfig *webSocketTLSConfig, bri
 
 	s.client = client
 	s.socket = socket
+	return nil
+}
+
+func probeBroker(ctx context.Context, address string) error {
+	dialer := net.Dialer{Timeout: connectTimeout}
+	conn, err := dialer.DialContext(ctx, "tcp", address)
+	if err != nil {
+		return err
+	}
+	_ = conn.Close()
 	return nil
 }
 

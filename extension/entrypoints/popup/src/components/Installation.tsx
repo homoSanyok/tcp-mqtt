@@ -56,6 +56,7 @@ function getNativeHostCommand(os: NativeHostOS, action: NativeHostAction): strin
     }`.replace(/\n\s*/g, ' ');
   }
 
+  const extensionArg = action === 'install' ? ` '${browser.runtime.id}'` : '';
   const curl = 'curl --fail --silent --show-error --location --proto "=https" --proto-redir "=https"';
   const command = [
     'set -e;',
@@ -70,11 +71,7 @@ function getNativeHostCommand(os: NativeHostOS, action: NativeHostAction): strin
     `chmod u+x "$tcpMqttDir/${binary}";`,
     `bash "$tcpMqttDir/${script}" "$@"`,
   ].join(' ');
-  const extensionArg = action === 'install' ? ` '${browser.runtime.id}'` : '';
-  const devProfileArg = import.meta.env.DEV && os === 'mac'
-    ? `${action === 'install' ? ' chrome' : ''} "$PWD/extension/.wxt/chrome-data"`
-    : '';
-  return `bash -c '${command}' tcp-mqtt${extensionArg}${devProfileArg}`;
+  return `bash -c '${command}' tcp-mqtt${extensionArg}`;
 }
 
 interface NativeHostCommandProps {
@@ -112,8 +109,7 @@ export function NativeHostCommand({ os, action }: NativeHostCommandProps): React
 
 const installInstructions: Record<NativeHostOS, string> = {
   win: 'Run the command in PowerShell as administrator, then restart the browser.',
-  mac: 'Run the command in Terminal, then restart the browser.' +
-    (import.meta.env.DEV ? ' Run it from the project root to register with the development profile.' : ''),
+  mac: 'Run the command in Terminal, then restart the browser.',
   linux: 'Run the command in a terminal as your browser user, then restart the browser.',
 };
 

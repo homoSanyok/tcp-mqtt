@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/subtle"
 	"crypto/tls"
@@ -27,21 +28,24 @@ const (
 )
 
 type webSocketSession struct {
-	server        *http.Server
-	url           string
-	secureURL     string
-	token         string
-	broker        string
-	connectConfig mqttConfig
-	traffic       mqttTraffic
-	messages      mqttMessageLog
+	server              *http.Server
+	url                 string
+	secureURL           string
+	token               string
+	broker              string
+	connectConfig       mqttConfig
+	traffic             mqttTraffic
+	messages            mqttMessageLog
+	reportBrokerFailure func(string)
+	stopBrokerMonitor   context.CancelFunc
 
-	mu      sync.Mutex
-	client  mqtt.Client
-	peer    *webSocketPeer
-	tunnels map[*mqttTunnel]struct{}
-	ready   bool
-	closed  bool
+	mu          sync.Mutex
+	client      mqtt.Client
+	peer        *webSocketPeer
+	tunnels     map[*mqttTunnel]struct{}
+	brokerError string
+	ready       bool
+	closed      bool
 }
 
 type webSocketTLSConfig struct {
@@ -62,7 +66,7 @@ type webSocketEvent struct {
 	Payload string `json:"payload"`
 }
 
-func startWebSocket(broker string, config *webSocketTLSConfig, bridgeOnly bool, connection mqttConfig) (*webSocketSession, error) {
+func startWebSocket(broker string, config *webSocketTLSConfig, bridgeOnly bool, connection mqttConfig, reportBrokerFailure func(string)) (*webSocketSession, error) {
 	tlsConfig, secureHost, err := loadWebSocketTLS(config)
 	if err != nil {
 		return nil, err
@@ -77,9 +81,10 @@ func startWebSocket(broker string, config *webSocketTLSConfig, bridgeOnly bool, 
 	}
 
 	session := &webSocketSession{
-		broker:  broker,
-		ready:   bridgeOnly,
-		tunnels: make(map[*mqttTunnel]struct{}),
+		broker:              broker,
+		ready:               bridgeOnly,
+		tunnels:             make(map[*mqttTunnel]struct{}),
+		reportBrokerFailure: reportBrokerFailure,
 	}
 	if bridgeOnly {
 		session.connectConfig = connection
@@ -100,11 +105,41 @@ func startWebSocket(broker string, config *webSocketTLSConfig, bridgeOnly bool, 
 		Handler:           http.HandlerFunc(session.serveHTTP),
 		ReadHeaderTimeout: webSocketTimeout,
 	}
+	if bridgeOnly {
+		ctx, cancel := context.WithCancel(context.Background())
+		session.stopBrokerMonitor = cancel
+		go session.monitorIdleBroker(ctx)
+	}
 	go func() {
 		_ = session.server.Serve(listener)
 		session.close()
 	}()
 	return session, nil
+}
+
+func (s *webSocketSession) monitorIdleBroker(ctx context.Context) {
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			s.mu.Lock()
+			idle := len(s.tunnels) == 0
+			s.mu.Unlock()
+			if !idle {
+				continue
+			}
+			if err := probeBroker(ctx, s.broker); err != nil {
+				if ctx.Err() == nil {
+					s.failBroker(err)
+				}
+				return
+			}
+		}
+	}
 }
 
 func loadWebSocketTLS(config *webSocketTLSConfig) (*tls.Config, string, error) {
@@ -238,12 +273,20 @@ func (s *webSocketSession) forward(_ mqtt.Client, msg mqtt.Message) {
 }
 
 func (s *webSocketSession) close() {
+	s.closeWithBrokerError("")
+}
+
+func (s *webSocketSession) closeWithBrokerError(message string) {
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
 		return
 	}
 	s.closed = true
+	s.brokerError = message
+	if s.stopBrokerMonitor != nil {
+		s.stopBrokerMonitor()
+	}
 	peer := s.peer
 	tunnels := s.tunnels
 	s.tunnels = nil
@@ -256,6 +299,9 @@ func (s *webSocketSession) close() {
 		tunnel.close()
 	}
 	_ = s.server.Close()
+	if message != "" && s.reportBrokerFailure != nil {
+		s.reportBrokerFailure(message)
+	}
 }
 
 func (p *webSocketPeer) readCommands(client mqtt.Client) {

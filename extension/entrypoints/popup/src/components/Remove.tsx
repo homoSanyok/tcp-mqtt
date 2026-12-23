@@ -18,8 +18,7 @@ const removeOSItems: { value: NativeHostOS; label: string }[] = [
 
 const removeInstructions: Record<NativeHostOS, string> = {
   win: 'Run the command in PowerShell as administrator.',
-  mac: 'Run the command in Terminal.' +
-    (import.meta.env.DEV ? ' Run it from the project root to unregister the development profile.' : ''),
+  mac: 'Run the command in Terminal.',
   linux: 'Run the command in a terminal as your browser user.',
 };
 
@@ -49,7 +48,7 @@ export function Remove(): ReactNode {
           Copy the command for your OS and close the browser before running it.
         </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-3">
+      <CardContent className="space-y-4">
         <Field>
           <Label htmlFor={osId}>Operating system</Label>
           <Select
@@ -70,7 +69,7 @@ export function Remove(): ReactNode {
           </Select>
         </Field>
         {os && (
-          <div className="space-y-1.5">
+          <div className="space-y-3">
             <p className="text-general">{removeInstructions[os]}</p>
             <NativeHostCommand os={os} action="uninstall" />
           </div>

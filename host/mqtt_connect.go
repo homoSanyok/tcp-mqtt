@@ -177,12 +177,18 @@ func peekMQTTConnectVersion(reader *bufio.Reader) uint32 {
 	return 0
 }
 
-func acceptedMQTTConnAck(reader *bufio.Reader, size, remaining int, version uint32) bool {
-	if (version == mqttVersion5 && remaining < 3) || (version != mqttVersion5 && remaining != 2) {
-		return false
+func mqttConnAckReason(reader *bufio.Reader, size, remaining int, version uint32) (byte, error) {
+	if version == 0 || (version == mqttVersion5 && remaining < 3) || (version != mqttVersion5 && remaining != 2) {
+		return 0, errors.New("invalid MQTT CONNACK")
 	}
 	prefix, err := reader.Peek(size + 2)
-	return err == nil && prefix[size]&0xfe == 0 && prefix[size+1] == 0
+	if err != nil {
+		return 0, err
+	}
+	if prefix[size]&0xfe != 0 {
+		return 0, errors.New("invalid MQTT CONNACK flags")
+	}
+	return prefix[size+1], nil
 }
 
 func skipMQTTProperties(reader *bytes.Reader) error {

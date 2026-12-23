@@ -1,4 +1,4 @@
-import { AlertCircleIcon, LoaderCircleIcon } from 'lucide-react';
+import { LoaderCircleIcon } from 'lucide-react';
 import { useContext, useRef } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 
@@ -10,7 +10,6 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
 import type { PopupStateContext } from '../Layout';
-import { ConnectionSetupError } from '../hooks/useConnect';
 import { Help } from '../shared/Help';
 
 interface FormProps {
@@ -25,12 +24,9 @@ export function Form({ context, id }: FormProps): ReactNode {
     throw new Error('The form requires a popup context.');
   }
 
-  const { form, setForm, status, setupRequired, loading, busy, requestConnect } = popup;
+  const { form, setForm, setupRequired, loading, busy, requestConnect } = popup;
   const trustRequired = setupRequired === 'localWss';
   const authorizing = trustRequired && busy;
-  const error = status.error instanceof ConnectionSetupError && status.error.setup === 'nativeHost' && status.error.isInitial
-    ? null
-    : status.error;
 
   function updateField(field: 'url' | 'clientId' | 'login' | 'password', value: string): void {
     setForm({ ...form, [field]: field === 'url' ? value : value || null });
@@ -121,12 +117,6 @@ export function Form({ context, id }: FormProps): ReactNode {
               </Field>
             </div>
           </fieldset>
-          {error && !busy && (
-            <Alert variant={trustRequired ? 'default' : 'destructive'}>
-              <AlertCircleIcon aria-hidden="true" />
-              <AlertDescription className="min-w-0 wrap-break-word">{error.message}</AlertDescription>
-            </Alert>
-          )}
           {trustRequired && (
             <Alert>
               <AlertTitle>Trust the local WSS certificate</AlertTitle>

@@ -65,6 +65,7 @@ interface NativeReply {
   mqttOverWs?: boolean;
   bridgeCredentials?: boolean;
   mqttVersions?: string[];
+  brokerError?: string;
   traffic?: NativeTraffic;
   messages?: MqttMessage[];
 }
@@ -98,6 +99,7 @@ function isNativeReply(reply: unknown): reply is NativeReply {
     (!('wssUrl' in reply) || typeof reply.wssUrl === 'string') &&
     (!('mqttOverWs' in reply) || typeof reply.mqttOverWs === 'boolean') &&
     (!('bridgeCredentials' in reply) || typeof reply.bridgeCredentials === 'boolean') &&
+    (!('brokerError' in reply) || typeof reply.brokerError === 'string') &&
     (!('mqttVersions' in reply) || (Array.isArray(reply.mqttVersions) &&
       reply.mqttVersions.every((version: unknown) => typeof version === 'string'))) &&
     (!('traffic' in reply) || isNativeTraffic(reply.traffic)) &&
@@ -181,7 +183,16 @@ export default defineBackground(() => {
   }
 
   function handleNativeReply(port: NativePort, reply: unknown): void {
-    if (nativePort !== port || !isNativeReply(reply) || reply.id !== pending) {
+    if (nativePort !== port || !isNativeReply(reply)) {
+      return;
+    }
+    if (reply.id === 'brokerFailure') {
+      if (state.phase === 'connecting' || state.phase === 'connected') {
+        finish(reply.error ?? 'Соединение с MQTT-брокером разорвано.');
+      }
+      return;
+    }
+    if (reply.id !== pending) {
       return;
     }
     clearTimeout(replyTimer);
@@ -212,12 +223,12 @@ export default defineBackground(() => {
         }, statusIntervalMs);
         break;
       case 'status':
-        if (reply.connected !== true) {
-          finish('Локальный MQTT-мост остановился.');
+        if (reply.brokerError || reply.connected !== true) {
+          finish(reply.brokerError ?? 'Локальный MQTT-мост остановился.');
         } else if (state.phase === 'connected') {
           setState({
             ...state,
-            mqttVersion: reply.mqttVersions?.join(', ') ?? state.mqttVersion,
+            mqttVersion: reply.mqttVersions?.join(', ') ?? '',
             downloadBytes: reply.traffic?.received ?? state.downloadBytes,
             uploadBytes: reply.traffic?.sent ?? state.uploadBytes,
             messages: reply.messages ?? state.messages,

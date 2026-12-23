@@ -5,6 +5,7 @@ import (
 	"io"
 	"log"
 	"os"
+	"sync"
 )
 
 type request struct {
@@ -48,7 +49,15 @@ func main() {
 }
 
 func serve(in io.Reader, out io.Writer) error {
-	var session mqttSession
+	var outputMu sync.Mutex
+	send := func(reply response) error {
+		outputMu.Lock()
+		defer outputMu.Unlock()
+		return writeFrame(out, reply)
+	}
+	session := mqttSession{reportBrokerFailure: func(message string) {
+		_ = send(response{ID: "brokerFailure", Error: message})
+	}}
 	defer session.disconnect()
 
 	for {
@@ -61,7 +70,7 @@ func serve(in io.Reader, out io.Writer) error {
 		}
 
 		reply := handleRequest(&session, body)
-		if err := writeFrame(out, reply); err != nil {
+		if err := send(reply); err != nil {
 			return err
 		}
 	}
@@ -113,10 +122,16 @@ func handleRequest(session *mqttSession, body []byte) response {
 	case "status":
 		connected := session.isConnected()
 		reply := response{ID: req.ID, OK: true, Connected: &connected}
-		if connected && session.client == nil {
-			reply.MQTTVersions = session.socket.mqttVersions()
-			reply.Traffic = session.socket.traffic.snapshot()
-			reply.Messages = session.socket.messages.snapshot()
+		if session.socket != nil {
+			versions, brokerError := session.socket.mqttStatus()
+			if brokerError != "" {
+				return response{ID: req.ID, Error: brokerError}
+			}
+			if connected && session.client == nil {
+				reply.MQTTVersions = versions
+				reply.Traffic = session.socket.traffic.snapshot()
+				reply.Messages = session.socket.messages.snapshot()
+			}
 		}
 		return reply
 	case "publish":
