@@ -1,6 +1,12 @@
 {
   "version": 1,
   "skills": {
+    "beautify-github-readme": {
+      "source": "oil-oil/beautify-github-readme",
+      "sourceType": "github",
+      "skillPath": "skills/beautify-github-readme/SKILL.md",
+      "computedHash": "04a7694b6d08d953a89656c9b9dd4d1d9478f5c6ddfbb8792144891365eeb740"
+    },
     "shadcn": {
       "source": "shadcn/ui",
       "sourceType": "github",

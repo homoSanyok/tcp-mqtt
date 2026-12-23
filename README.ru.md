@@ -1,45 +1,79 @@
 <p align="center">
-  <a href="./README.md">English</a> · <strong>Русский</strong> · <a href="./README.es.md">Español</a>
-</p>
-
-<p align="center">
   <img src="./extension/public/favicon.svg" alt="Логотип tcp-mqtt" width="96" height="96">
 </p>
 
 <h1 align="center">tcp-mqtt</h1>
 
-<p align="center"><strong>MQTT по TCP для веб-клиентов</strong></p>
+<p align="center"><strong>Подключай веб-клиенты MQTT к брокерам по TCP</strong></p>
 
 <p align="center">
-  <a href="#установка-и-удаление-хоста"><img src="https://img.shields.io/badge/Chromium-extension-2563eb" alt="Расширение для Chromium"></a>
+  Расширение Chromium создаёт локальный WSS-мост. Например, MQTTX Web может подключиться к Mosquitto на порту 1883 без настройки WebSocket на брокере.
+</p>
+
+<p align="center">
+  <a href="#быстрый-старт"><img src="https://img.shields.io/badge/Chromium-extension-2563eb" alt="Расширение для Chromium"></a>
   <a href="#macos-apple-silicon-и-linux-x86-64"><img src="https://img.shields.io/badge/macOS-ARM64-475569" alt="Хост для macOS ARM64"></a>
   <a href="#macos-apple-silicon-и-linux-x86-64"><img src="https://img.shields.io/badge/Linux-x86--64-475569" alt="Хост для Linux x86-64"></a>
   <a href="#windows-x64"><img src="https://img.shields.io/badge/Windows-x64-475569" alt="Хост для Windows x64"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-15803d" alt="Лицензия MIT"></a>
 </p>
 
-Расширение для Chromium подключает готовые MQTT-клиенты к брокерам с обычным TCP-портом. Например, MQTTX Web может подключиться к Mosquitto на порту `1883` через локальный WSS-адрес из расширения. Достаточно указать этот адрес в веб-клиенте.
+<p align="center">
+  <a href="#быстрый-старт"><strong>Быстрый старт</strong></a> ·
+  <a href="#как-это-работает">Схема моста</a> ·
+  <a href="#установка-и-удаление-хоста">Команды для хоста</a>
+</p>
+
+<p align="center">
+  <a href="./README.md">English</a> · <strong>Русский</strong> · <a href="./README.es.md">Español</a>
+</p>
 
 ## Как это работает
 
-Браузерный MQTT-клиент умеет подключаться по WebSocket. Для подключения к обычному MQTT-порту нужен локальный процесс с доступом к TCP. Эту роль выполняет хост на Go, который браузер запускает через Chromium Native Messaging.
+```text
+Браузер
+┌─────────────────────┐  Native Messaging  ┌─────────────────────┐
+│ Расширение tcp-mqtt │ ◀────────────────▶ │ Локальный Go-хост   │
+└─────────────────────┘  команды · статус  │                     │
+                                           │ Мост tcp-mqtt       │
+┌─────────────────────┐        WSS         │                     │
+│ Веб-клиент MQTT     │ ◀────────────────▶ │                     │
+└─────────────────────┘                    └──────────┬──────────┘
+                                                      ▲
+                                                      │ TCP
+                                                      ▼
+                                           ┌─────────────────────┐
+                                           │ MQTT-брокер         │
+                                           └─────────────────────┘
+```
 
-- Расширение передаёт хосту адрес брокера и настройки подключения, отправляет команды запуска и отключения, показывает состояние моста и его локальный адрес.
-- Хост читает команды через `stdin`, пишет ответы в `stdout`, открывает локальный WSS-слушатель, создаёт TCP-соединение с брокером для каждого WebSocket-клиента и передаёт MQTT-пакеты в обе стороны.
-- Если в popup заданы Client ID или учётные данные, хост подставляет их в MQTT-пакет `CONNECT`. По команде `disconnect` или при закрытии канала Native Messaging хост закрывает локальный WSS-слушатель и TCP-соединения с брокером.
-- Хост также может открыть собственную MQTT-сессию и выполнять публикацию и подписку по JSON-командам. Этот режим описан в разделе [Протокол Native Messaging](#протокол-native-messaging).
+Расширение запускает локальный хост через Chromium Native Messaging. Веб-клиент подключается к хосту по WSS, а хост открывает для него TCP-соединение с брокером и передаёт MQTT-пакеты в обе стороны.
+
+## Быстрый старт
+
+1. Установи **tcp-mqtt** из Chrome Web Store.
+2. Открой окно расширения, скопируй команду установки хоста для своей ОС и выполни её. Команда уже содержит ID расширения.
+
+Хост доступен для [macOS на Apple Silicon и Linux x86-64](#macos-apple-silicon-и-linux-x86-64), а также для [Windows x64](#windows-x64).
+
+### Подключение к брокеру
+
+1. В окне расширения введи TCP-адрес брокера, например `tcp://127.0.0.1:1883`. При необходимости укажи Client ID, логин и пароль.
+2. Нажми **Запустить мост** и скопируй WSS-адрес из окна расширения.
+3. В MQTTX Web выбери `wss://` и перенеси хост и порт из полученного адреса в поля **Host** и **Port**.
 
 ## Установка и удаление хоста
 
-Установи расширение tcp-mqtt из Chrome Web Store. Открой popup и скопируй команду для своей ОС. Команда установки из popup уже содержит ID расширения. Команды ниже скачивают из GitHub скрипт и готовый бинарник хоста из одного коммита. При установке они запросят ID расширения со страницы `chrome://extensions`.
+Для ручной установки понадобится ID расширения со страницы `chrome://extensions`. Команды ниже скачивают скрипт и готовый бинарник хоста из одного коммита в GitHub.
 
-Скрипт установки регистрирует хост в браузере и добавляет доверие к локальному WSS-сертификату. После установки перезапусти Chrome. Перед удалением хоста закрой Chrome.
+Скрипт установки регистрирует хост в браузере и добавляет доверие к локальному WSS-сертификату.
 
 ### macOS (Apple Silicon) и Linux (x86-64)
 
 Запускай команды под пользователем, который запускает Chrome. Для настройки доверия скрипты вызовут `sudo`. На Linux нужны `certutil` (`libnss3-tools` на Debian и Ubuntu, `nss-tools` на Fedora и RHEL) и системный пакет `ca-certificates`.
 
-**Установка**
+<details>
+<summary><strong>Установить хост</strong></summary>
 
 ```bash
 bash <<'BASH'
@@ -72,7 +106,10 @@ bash "$work_dir/$script" "$extension_id" </dev/tty
 BASH
 ```
 
-**Удаление**
+</details>
+
+<details>
+<summary>Удалить хост</summary>
 
 ```bash
 bash <<'BASH'
@@ -104,11 +141,14 @@ bash "$work_dir/$script" </dev/tty
 BASH
 ```
 
+</details>
+
 ### Windows (x64)
 
 Открой Windows PowerShell от имени администратора под той же учётной записью, из которой запускаешь Chrome.
 
-**Установка**
+<details>
+<summary><strong>Установить хост</strong></summary>
 
 ```powershell
 & {
@@ -136,7 +176,10 @@ BASH
 }
 ```
 
-**Удаление**
+</details>
+
+<details>
+<summary>Удалить хост</summary>
 
 ```powershell
 & {
@@ -163,13 +206,15 @@ BASH
 }
 ```
 
-## Подключение к брокеру
+</details>
 
-1. Введи в popup TCP-адрес брокера, например `tcp://127.0.0.1:1883`. При необходимости заполни Client ID, логин и пароль.
-2. Нажми «Запустить мост».
-3. Скопируй WSS-адрес из popup. В MQTTX Web выбери `wss://`, укажи `localhost` в поле Host и порт из адреса в поле Port, например `1883`.
+> [!TIP]
+> Если при запуске моста появляется ошибка `local_wss_setup_required`, установи хост для своей ОС и снова запусти мост.
 
 ## Разработка расширения
+
+<details>
+<summary>Запуск WXT и сборка для Chrome</summary>
 
 Из корня проекта с Node.js 22.18 или новее запусти dev-режим WXT.
 
@@ -182,7 +227,12 @@ WXT открывает Chrome с постоянным профилем `extensio
 
 `npm run build` собирает расширение для Chrome в `extension/.output/chrome-mv3/`.
 
+</details>
+
 ## Протокол Native Messaging
+
+<details>
+<summary>Формат сообщений, команды и WebSocket</summary>
 
 `host` читает и пишет UTF-8 JSON через `stdin` и `stdout`. Перед каждым сообщением записывается его длина в байтах как 32-битное число в порядке байтов платформы.
 
@@ -237,7 +287,7 @@ WXT открывает Chrome с постоянным профилем `extensio
 
 Подписки JSON-клиента живут в MQTT 3.1.1-сессии хоста. Клиенты с MQTT-подпротоколом могут переподключаться к адресу из ответа, пока мост активен. Команда `disconnect` и закрытие канала Native Messaging закрывают WebSocket-сервер и подключения к брокеру.
 
-Popup отправляет `startBridge` и использует `wssUrl` из ответа. При ошибке `local_wss_setup_required` запусти [скрипт установки хоста для своей ОС](#установка-и-удаление-хоста), перезапусти Chrome и снова запусти мост.
+Расширение отправляет `startBridge` и использует `wssUrl` из ответа.
 
 Клиенты Native Messaging могут также выбрать свой сертификат через `webSocketTLS` с абсолютными путями `certFile` и `keyFile` к PEM-файлам.
 
@@ -246,3 +296,9 @@ Popup отправляет `startBridge` и использует `wssUrl` из �
 ```
 
 С этой настройкой `connect` возвращает `wsUrl` и `wssUrl` с одним портом. Go распознаёт HTTP и TLS по началу входящего соединения. MQTT-клиент может использовать любой из этих адресов.
+
+</details>
+
+## Лицензия
+
+[MIT](./LICENSE)
