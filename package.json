@@ -8,7 +8,7 @@
   },
   "scripts": {
     "start": "wxt extension",
-    "build": "wxt build extension",
+    "build": "wxt zip extension --browser chrome",
     "host-test": "node scripts/host-test.ts"
   },
   "devDependencies": {

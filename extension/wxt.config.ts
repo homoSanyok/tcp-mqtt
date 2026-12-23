@@ -3,6 +3,8 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'wxt';
 
+import packageJson from '../package.json' with { type: 'json' };
+
 const icons = {
   16: 'icons/16.png',
   32: 'icons/32.png',
@@ -13,13 +15,17 @@ const icons = {
 export default defineConfig({
   vite: () => ({ plugins: [react(), tailwindcss()] }),
   manifestVersion: 3,
+  zip: {
+    name: packageJson.name,
+    artifactTemplate: '{{name}}-{{version}}-{{browser}}{{modeSuffix}}.zip',
+  },
   webExt: {
     chromiumProfile: fileURLToPath(new URL('./.wxt/chrome-data', import.meta.url)),
     keepProfileChanges: true,
   },
   manifest: {
     name: 'tcp-mqtt',
-    version: '0.1.0',
+    version_name: packageJson.version,
     description: 'Подключение веб-приложений к MQTT по TCP.',
     permissions: ['nativeMessaging', 'storage'],
     icons,
