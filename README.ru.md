@@ -1,0 +1,248 @@
+<p align="center">
+  <a href="./README.md">English</a> · <strong>Русский</strong> · <a href="./README.es.md">Español</a>
+</p>
+
+<p align="center">
+  <img src="./extension/public/favicon.svg" alt="Логотип tcp-mqtt" width="96" height="96">
+</p>
+
+<h1 align="center">tcp-mqtt</h1>
+
+<p align="center"><strong>MQTT по TCP для веб-клиентов</strong></p>
+
+<p align="center">
+  <a href="#установка-и-удаление-хоста"><img src="https://img.shields.io/badge/Chromium-extension-2563eb" alt="Расширение для Chromium"></a>
+  <a href="#macos-apple-silicon-и-linux-x86-64"><img src="https://img.shields.io/badge/macOS-ARM64-475569" alt="Хост для macOS ARM64"></a>
+  <a href="#macos-apple-silicon-и-linux-x86-64"><img src="https://img.shields.io/badge/Linux-x86--64-475569" alt="Хост для Linux x86-64"></a>
+  <a href="#windows-x64"><img src="https://img.shields.io/badge/Windows-x64-475569" alt="Хост для Windows x64"></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-15803d" alt="Лицензия MIT"></a>
+</p>
+
+Расширение для Chromium подключает готовые MQTT-клиенты к брокерам с обычным TCP-портом. Например, MQTTX Web может подключиться к Mosquitto на порту `1883` через локальный WSS-адрес из расширения. Достаточно указать этот адрес в веб-клиенте.
+
+## Как это работает
+
+Браузерный MQTT-клиент умеет подключаться по WebSocket. Для подключения к обычному MQTT-порту нужен локальный процесс с доступом к TCP. Эту роль выполняет хост на Go, который браузер запускает через Chromium Native Messaging.
+
+- Расширение передаёт хосту адрес брокера и настройки подключения, отправляет команды запуска и отключения, показывает состояние моста и его локальный адрес.
+- Хост читает команды через `stdin`, пишет ответы в `stdout`, открывает локальный WSS-слушатель, создаёт TCP-соединение с брокером для каждого WebSocket-клиента и передаёт MQTT-пакеты в обе стороны.
+- Если в popup заданы Client ID или учётные данные, хост подставляет их в MQTT-пакет `CONNECT`. По команде `disconnect` или при закрытии канала Native Messaging хост закрывает локальный WSS-слушатель и TCP-соединения с брокером.
+- Хост также может открыть собственную MQTT-сессию и выполнять публикацию и подписку по JSON-командам. Этот режим описан в разделе [Протокол Native Messaging](#протокол-native-messaging).
+
+## Установка и удаление хоста
+
+Установи расширение tcp-mqtt из Chrome Web Store. Открой popup и скопируй команду для своей ОС. Команда установки из popup уже содержит ID расширения. Команды ниже скачивают из GitHub скрипт и готовый бинарник хоста из одного коммита. При установке они запросят ID расширения со страницы `chrome://extensions`.
+
+Скрипт установки регистрирует хост в браузере и добавляет доверие к локальному WSS-сертификату. После установки перезапусти Chrome. Перед удалением хоста закрой Chrome.
+
+### macOS (Apple Silicon) и Linux (x86-64)
+
+Запускай команды под пользователем, который запускает Chrome. Для настройки доверия скрипты вызовут `sudo`. На Linux нужны `certutil` (`libnss3-tools` на Debian и Ubuntu, `nss-tools` на Fedora и RHEL) и системный пакет `ca-certificates`.
+
+**Установка**
+
+```bash
+bash <<'BASH'
+set -euo pipefail
+
+case "$(uname -s)" in
+  Darwin) platform=macos; binary=tcp-mqtt-host-macos-arm64 ;;
+  Linux) platform=linux; binary=tcp-mqtt-host-linux-amd64 ;;
+  *) printf '%s\n' 'Команда предназначена для macOS и Linux.' >&2; exit 1 ;;
+esac
+read -r -p 'ID расширения из chrome://extensions: ' extension_id </dev/tty
+
+curl_https() {
+  curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' "$@"
+}
+
+repo=homoSanyok/tcp-mqtt
+revision=$(curl_https -H 'Accept: application/vnd.github.sha' "https://api.github.com/repos/$repo/commits/main")
+[[ $revision =~ ^[0-9a-f]{40}$ ]] || { printf '%s\n' 'Не удалось получить коммит main.' >&2; exit 1; }
+work_dir=$(mktemp -d "${TMPDIR:-/tmp}/tcp-mqtt.XXXXXXXX")
+trap 'rm -rf -- "$work_dir"' EXIT
+mkdir "$work_dir/scripts" "$work_dir/host"
+
+script="scripts/install-$platform.sh"
+for file in "$script" scripts/host-unix.sh "host/$binary"; do
+  curl_https "https://raw.githubusercontent.com/$repo/$revision/$file" -o "$work_dir/$file"
+done
+chmod u+x "$work_dir/host/$binary"
+bash "$work_dir/$script" "$extension_id" </dev/tty
+BASH
+```
+
+**Удаление**
+
+```bash
+bash <<'BASH'
+set -euo pipefail
+
+case "$(uname -s)" in
+  Darwin) platform=macos; binary=tcp-mqtt-host-macos-arm64 ;;
+  Linux) platform=linux; binary=tcp-mqtt-host-linux-amd64 ;;
+  *) printf '%s\n' 'Команда предназначена для macOS и Linux.' >&2; exit 1 ;;
+esac
+
+curl_https() {
+  curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' "$@"
+}
+
+repo=homoSanyok/tcp-mqtt
+revision=$(curl_https -H 'Accept: application/vnd.github.sha' "https://api.github.com/repos/$repo/commits/main")
+[[ $revision =~ ^[0-9a-f]{40}$ ]] || { printf '%s\n' 'Не удалось получить коммит main.' >&2; exit 1; }
+work_dir=$(mktemp -d "${TMPDIR:-/tmp}/tcp-mqtt.XXXXXXXX")
+trap 'rm -rf -- "$work_dir"' EXIT
+mkdir "$work_dir/scripts" "$work_dir/host"
+
+script="scripts/uninstall-$platform.sh"
+for file in "$script" scripts/host-unix.sh "host/$binary"; do
+  curl_https "https://raw.githubusercontent.com/$repo/$revision/$file" -o "$work_dir/$file"
+done
+chmod u+x "$work_dir/host/$binary"
+bash "$work_dir/$script" </dev/tty
+BASH
+```
+
+### Windows (x64)
+
+Открой Windows PowerShell от имени администратора под той же учётной записью, из которой запускаешь Chrome.
+
+**Установка**
+
+```powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    $extensionId = Read-Host 'ID расширения из chrome://extensions'
+    $repo = 'homoSanyok/tcp-mqtt'
+    $revision = (Invoke-RestMethod "https://api.github.com/repos/$repo/commits/main").sha
+    if ($revision -cnotmatch '^[0-9a-f]{40}$') { throw 'Не удалось получить коммит main.' }
+
+    $workDir = Join-Path ([IO.Path]::GetTempPath()) ('tcp-mqtt-' + [Guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $workDir | Out-Null
+    try {
+        New-Item -ItemType Directory -Path "$workDir/scripts", "$workDir/host" | Out-Null
+        $script = 'scripts/install-windows.ps1'
+        foreach ($file in $script, 'host/tcp-mqtt-host-windows-amd64.exe') {
+            Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/$repo/$revision/$file" -OutFile (Join-Path $workDir $file)
+        }
+        $scriptPath = Join-Path $workDir $script
+        Unblock-File -LiteralPath $scriptPath
+        powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File $scriptPath -ExtensionId $extensionId
+        if ($LASTEXITCODE -ne 0) { throw "Ошибка скрипта tcp-mqtt, код $LASTEXITCODE." }
+    } finally {
+        Remove-Item -LiteralPath $workDir -Recurse -Force
+    }
+}
+```
+
+**Удаление**
+
+```powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    $repo = 'homoSanyok/tcp-mqtt'
+    $revision = (Invoke-RestMethod "https://api.github.com/repos/$repo/commits/main").sha
+    if ($revision -cnotmatch '^[0-9a-f]{40}$') { throw 'Не удалось получить коммит main.' }
+
+    $workDir = Join-Path ([IO.Path]::GetTempPath()) ('tcp-mqtt-' + [Guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $workDir | Out-Null
+    try {
+        New-Item -ItemType Directory -Path "$workDir/scripts", "$workDir/host" | Out-Null
+        $script = 'scripts/uninstall-windows.ps1'
+        foreach ($file in $script, 'host/tcp-mqtt-host-windows-amd64.exe') {
+            Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/$repo/$revision/$file" -OutFile (Join-Path $workDir $file)
+        }
+        $scriptPath = Join-Path $workDir $script
+        Unblock-File -LiteralPath $scriptPath
+        powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File $scriptPath
+        if ($LASTEXITCODE -ne 0) { throw "Ошибка скрипта tcp-mqtt, код $LASTEXITCODE." }
+    } finally {
+        Remove-Item -LiteralPath $workDir -Recurse -Force
+    }
+}
+```
+
+## Подключение к брокеру
+
+1. Введи в popup TCP-адрес брокера, например `tcp://127.0.0.1:1883`. При необходимости заполни Client ID, логин и пароль.
+2. Нажми «Запустить мост».
+3. Скопируй WSS-адрес из popup. В MQTTX Web выбери `wss://`, укажи `localhost` в поле Host и порт из адреса в поле Port, например `1883`.
+
+## Разработка расширения
+
+Из корня проекта с Node.js 22.18 или новее запусти dev-режим WXT.
+
+```sh
+npm ci
+npm run start
+```
+
+WXT открывает Chrome с постоянным профилем `extension/.wxt/chrome-data` и обновляет расширение при сохранении файлов в `extension/`. Открой popup `tcp-mqtt` в меню расширений. Его разметка и стили находятся в `extension/entrypoints/popup/`.
+
+`npm run build` собирает расширение для Chrome в `extension/.output/chrome-mv3/`.
+
+## Протокол Native Messaging
+
+`host` читает и пишет UTF-8 JSON через `stdin` и `stdout`. Перед каждым сообщением записывается его длина в байтах как 32-битное число в порядке байтов платформы.
+
+По каналу Native Messaging доступны следующие команды.
+
+```json
+{"id":"1","type":"hello"}
+{"id":"2","type":"connect","connection":{"broker":"tcp://127.0.0.1:1883","clientId":"tcp-mqtt-demo"}}
+{"id":"3","type":"publish","topic":"test/random","payload":"427"}
+{"id":"4","type":"disconnect"}
+{"id":"5","type":"status"}
+```
+
+Для `connect` можно передать `username` и `password` внутри `connection`. Порт MQTT по умолчанию — 1883. Одновременно с подключением к MQTT хост запускает WebSocket-сервер на свободном порту `127.0.0.1`. Успешный ответ приходит, когда обе стороны готовы. Он содержит `wsUrl` с адресом и токеном текущей сессии.
+
+```json
+{"id":"2","ok":true,"wsUrl":"ws://127.0.0.1:49152/mqtt?token=SESSION_TOKEN"}
+{"id":"2","ok":false,"error":"clientId is required"}
+```
+
+Команда `publish` использует MQTT-соединение, открытое командой `connect` в том же процессе. `host` публикует строку `payload` в топик `topic` с QoS 1 и возвращает `ok: true` после подтверждения от брокера.
+
+Команда `startBridge` указывает TCP-адрес брокера и запускает слушатель WSS. Go-хост соединяется с брокером по TCP при входящем WebSocket-подключении. Команда `status` возвращает `connected: true`, пока слушатель активен.
+
+В `connection` можно указать `clientId`, `username` и `password`. Если задан `clientId`, Go-хост подставляет его в исходящий `CONNECT`. Если задан `username`, хост использует логин и пароль из `connection`. Когда эти поля пустые, хост сохраняет параметры, которые передал клиент. Ответ `bridgeCredentials: true` означает, что хост поддерживает эти настройки.
+
+```json
+{"id":"6","type":"startBridge","connection":{"broker":"tcp://broker.example.com:1883"}}
+{"id":"6","ok":true,"wssUrl":"wss://localhost:1883","mqttOverWs":true,"bridgeCredentials":true}
+```
+
+### WebSocket
+
+Стандартный MQTT-клиент подключается к `wssUrl` и использует WebSocket-подпротокол `mqtt`. Мост передаёт двоичные данные MQTT в TCP-соединение с брокером и обратно. У каждого клиента свой MQTT-сеанс с его Client ID, учётными данными и версией протокола.
+
+Слушатель принимает WebSocket на любом пути без токена.
+
+Обычная команда `connect` также поддерживает одного клиента с текстовыми JSON-командами через WebSocket без MQTT-подпротокола.
+
+```json
+{"id":"1","type":"subscribe","topic":"test/#"}
+{"id":"2","type":"publish","topic":"test/random","payload":"427"}
+{"id":"3","type":"unsubscribe","topic":"test/#"}
+```
+
+Ответ на команду содержит её `id` и `ok`. При ошибке приходит `error`. Сообщения из подписок приходят отдельно с `type: "message"` и текстовым `payload`.
+
+```json
+{"id":"1","ok":true}
+{"type":"message","topic":"test/random","payload":"427"}
+```
+
+Подписки JSON-клиента живут в MQTT 3.1.1-сессии хоста. Клиенты с MQTT-подпротоколом могут переподключаться к адресу из ответа, пока мост активен. Команда `disconnect` и закрытие канала Native Messaging закрывают WebSocket-сервер и подключения к брокеру.
+
+Popup отправляет `startBridge` и использует `wssUrl` из ответа. При ошибке `local_wss_setup_required` запусти [скрипт установки хоста для своей ОС](#установка-и-удаление-хоста), перезапусти Chrome и снова запусти мост.
+
+Клиенты Native Messaging могут также выбрать свой сертификат через `webSocketTLS` с абсолютными путями `certFile` и `keyFile` к PEM-файлам.
+
+```json
+{"id":"6","type":"connect","connection":{"broker":"tcp://127.0.0.1:1883","clientId":"tcp-mqtt-demo"},"webSocketTLS":{"certFile":"/path/cert.pem","keyFile":"/path/key.pem"}}
+```
+
+С этой настройкой `connect` возвращает `wsUrl` и `wssUrl` с одним портом. Go распознаёт HTTP и TLS по началу входящего соединения. MQTT-клиент может использовать любой из этих адресов.

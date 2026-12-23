@@ -2,23 +2,24 @@ import type { ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
 
-const githubUrl = 'https://github.com/';
+const defaultRepositoryUrl = 'https://github.com/homoSanyok/tcp-mqtt';
+const defaultBacklogUrl = `${defaultRepositoryUrl}/blob/main/BACKLOG.md`;
 
 interface FooterProps {
   repositoryUrl?: string;
   backlogUrl?: string;
 }
 
-export function Footer({ repositoryUrl, backlogUrl = githubUrl }: FooterProps): ReactNode {
-  const projectUrl = repositoryUrl ?? githubUrl;
-  const label = repositoryUrl
-    ? 'Instructions and source code on GitHub'
-    : 'GitHub home page';
+export function Footer({
+  repositoryUrl = defaultRepositoryUrl,
+  backlogUrl = defaultBacklogUrl,
+}: FooterProps): ReactNode {
+  const label = 'Instructions and source code on GitHub';
 
   return (
     <footer className="text-label mt-auto flex shrink-0 items-start gap-2 px-1">
       <a
-        href={projectUrl}
+        href={repositoryUrl}
         target="_blank"
         rel="noreferrer"
         aria-label={label}
@@ -44,7 +45,7 @@ export function Footer({ repositoryUrl, backlogUrl = githubUrl }: FooterProps): 
             variant="link"
             nativeButton={false}
             className="inline h-auto border-0 p-0 text-[length:inherit] leading-[inherit]"
-            render={<a href={projectUrl} target="_blank" rel="noreferrer" role="link" />}
+            render={<a href={repositoryUrl} target="_blank" rel="noreferrer" role="link" />}
           >
             repository
           </Button>{' '}
@@ -60,7 +61,7 @@ export function Footer({ repositoryUrl, backlogUrl = githubUrl }: FooterProps): 
           >
             backlog
           </Button>{' '}
-          outlines planned work and the requirements for getting started.
+          lists planned improvements.
         </p>
       </div>
     </footer>
