@@ -1,5 +1,7 @@
 # Backlog
 
+I’ll start working on these items once there’s clear interest from people who would use tcp-mqtt. I realize this is a niche tool and it may never find much of an audience. If that happens, I’m happy for it to stay a pet project.
+
 - [ ] **Dark theme.** Add a dark theme to the extension popup, including its forms, status indicators, and monitor.
 - [ ] **Connection status on the toolbar icon.** Update the extension icon or badge as the connection starts, succeeds, disconnects, or fails.
 - [ ] **Video demo.** Record how to install the native host, start the bridge, and connect a web MQTT client to a TCP broker.
