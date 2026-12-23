@@ -6,16 +6,18 @@ The extension lets existing web MQTT clients connect to brokers over a standard 
 
 ## Code review guide
 
+Read [BACKLOG.md](BACKLOG.md) before reviewing the project. Base findings on the behavior of the version under review. When a finding has a related backlog item, name the item in the report and state whether the fix is present in that version.
+
 - The [Chromium extension](extension/) displays its UI in the [popup](extension/entrypoints/popup/) and exchanges commands with the host through [background.ts](extension/entrypoints/background.ts).
 - In the [Go host](host/), [native.go](host/native.go) handles Chromium messages, [mqtt_connect.go](host/mqtt_connect.go) handles broker connections, and [mqtt_tunnel.go](host/mqtt_tunnel.go) forwards MQTT packets between WebSocket and TCP.
-- The host starts in [main.go](host/main.go), which manages the process lifecycle. [installation.go](host/installation.go) contains the installation logic. Build and installation commands are in the [host README](host/README.md).
-- The [backlog](BACKLOG.md) lists planned changes. Check their status against the current code during review.
+- The host starts in [main.go](host/main.go), which manages the process lifecycle. [installation.go](host/installation.go) contains the installation logic. The [platform scripts](scripts/) install and uninstall the host. Build and installation commands are in the [host README](host/README.md).
 
-**Planned changes**
+**Planned security changes**
 
-- Remove the username and password fields from the popup and forward the credentials from the MQTT client's `CONNECT` packet to the broker.
-- Add TLS for connections from the bridge to the broker and verify the broker's certificate.
+- Require the WebSocket handshake `Origin` to match a trusted web MQTT client or an origin the user explicitly allows.
 - Verify the checksums of the install and uninstall scripts before running them. Before launching the host binary, verify signed build provenance that ties its checksum to the expected GitHub commit.
+- Add TLS for connections from the bridge to the broker and verify the broker's certificate.
+- Remove the username and password fields from the popup and forward the credentials from the MQTT client's `CONNECT` packet to the broker.
 
 ## Architecture
 
