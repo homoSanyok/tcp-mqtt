@@ -1,0 +1,98 @@
+name: Release native host
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+concurrency:
+  group: release-host-${{ github.ref }}
+
+jobs:
+  release:
+    if: github.event.deleted == false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      attestations: write
+      id-token: write
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: Check out the release commit
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@4b73464bb391d4059bd26b0524d20df3927bd417 # v6.3.0
+        with:
+          go-version-file: host/go.mod
+          cache-dependency-path: host/go.sum
+
+      - name: Build native hosts
+        working-directory: host
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          host_dir="$RUNNER_TEMP/tcp-mqtt-release/host"
+          mkdir -p "$host_dir"
+          GOOS=linux GOARCH=amd64 go build -mod=readonly -trimpath \
+            -o "$host_dir/tcp-mqtt-host-linux-amd64" .
+          GOOS=darwin GOARCH=arm64 go build -mod=readonly -trimpath \
+            -o "$host_dir/tcp-mqtt-host-macos-arm64" .
+          GOOS=windows GOARCH=amd64 go build -mod=readonly -trimpath \
+            -o "$host_dir/tcp-mqtt-host-windows-amd64.exe" .
+
+      - name: Package hosts and installation scripts
+        run: |
+          release_dir="$RUNNER_TEMP/tcp-mqtt-release"
+          mkdir -p "$release_dir/scripts"
+          install -m 755 scripts/*.sh "$release_dir/scripts/"
+          install -m 644 scripts/*.ps1 "$release_dir/scripts/"
+          cd "$release_dir"
+
+          tar -czf tcp-mqtt-host-linux-amd64.tar.gz \
+            host/tcp-mqtt-host-linux-amd64 scripts/host-unix.sh \
+            scripts/install-linux.sh scripts/uninstall-linux.sh
+          tar -czf tcp-mqtt-host-macos-arm64.tar.gz \
+            host/tcp-mqtt-host-macos-arm64 scripts/host-unix.sh \
+            scripts/install-macos.sh scripts/uninstall-macos.sh
+          zip -q tcp-mqtt-host-windows-amd64.zip \
+            host/tcp-mqtt-host-windows-amd64.exe \
+            scripts/install-windows.ps1 scripts/uninstall-windows.ps1
+
+          sha256sum host/* scripts/* *.tar.gz *.zip > SHA256SUMS
+
+      - name: Generate signed build provenance
+        id: provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: ${{ runner.temp }}/tcp-mqtt-release/SHA256SUMS
+
+      - name: Attach assets to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BUNDLE_PATH: ${{ steps.provenance.outputs.bundle-path }}
+        run: |
+          release_dir="$RUNNER_TEMP/tcp-mqtt-release"
+          cp "$BUNDLE_PATH" "$release_dir/tcp-mqtt-host-provenance.jsonl"
+          cd "$release_dir"
+          assets=( *.tar.gz *.zip SHA256SUMS tcp-mqtt-host-provenance.jsonl )
+
+          if is_draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq '.isDraft'); then
+            if [[ "$is_draft" != true ]]; then
+              echo "Release $GITHUB_REF_NAME is already published." >&2
+              exit 1
+            fi
+            gh release upload "$GITHUB_REF_NAME" "${assets[@]}" --clobber
+            exit 0
+          fi
+
+          gh release create "$GITHUB_REF_NAME" "${assets[@]}" \
+            --verify-tag --draft --title "$GITHUB_REF_NAME" \
+            --notes "Native hosts built from commit $GITHUB_SHA."
