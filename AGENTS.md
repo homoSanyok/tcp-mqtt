@@ -4,6 +4,18 @@
 
 The extension lets existing web MQTT clients connect to brokers over a standard TCP port. It requires no changes to the website's code or WebSocket configuration on the broker.
 
+## Release description
+
+Start the GitHub release description with a short English headline that summarizes the main change since the previous release. Add one bullet per relevant change and explain how the new behavior works. End with the download line, replacing `<version>` with the release version without the `v` prefix.
+
+```markdown
+<Short headline about the main change since the previous release>
+
+- <What changed since the previous release and how it works now.>
+
+Download `tcp-mqtt-<version>-chrome.zip` to install the extension.
+```
+
 ## Code review guide
 
 Read [BACKLOG.md](BACKLOG.md) before reviewing the project. Base findings on the behavior of the version under review. When a finding has a related backlog item, name the item in the report and state whether the fix is present in that version.
