@@ -2,3 +2,5 @@
 /docker-compose.yml
 /.agents/
 /.idea/
+/host/tcp-mqtt-host-*
+/scripts/
