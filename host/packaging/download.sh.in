@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+script='@HOST_SCRIPT@'
+case "$script" in
+  *-macos.sh) archive=tcp-mqtt-host-macos-arm64.tar.gz ;;
+  *-linux.sh) archive=tcp-mqtt-host-linux-amd64.tar.gz ;;
+esac
+
+work_dir=$(mktemp -d "${TMPDIR:-/tmp}/tcp-mqtt.XXXXXXXX")
+trap 'rm -rf -- "$work_dir"' EXIT
+
+curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+  --output "$work_dir/$archive" "@RELEASE_DOWNLOAD_URL@/$archive"
+tar -xzf "$work_dir/$archive" -C "$work_dir"
+bash "$work_dir/scripts/$script" "$@"

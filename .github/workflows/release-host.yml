@@ -64,8 +64,11 @@ jobs:
         run: |
           release_dir="$RUNNER_TEMP/tcp-mqtt-release"
           mkdir -p "$release_dir/scripts"
-          install -m 755 scripts/*.sh "$release_dir/scripts/"
-          install -m 644 scripts/*.ps1 "$release_dir/scripts/"
+          for template in host/packaging/{host-unix.sh.in,install-*.in,uninstall-*.in}; do
+            script=${template##*/}
+            cp "$template" "$release_dir/scripts/${script%.in}"
+          done
+          chmod 755 "$release_dir"/scripts/*.sh
           cd "$release_dir"
 
           tar -czf tcp-mqtt-host-linux-amd64.tar.gz \
@@ -78,7 +81,16 @@ jobs:
             host/tcp-mqtt-host-windows-amd64.exe \
             scripts/install-windows.ps1 scripts/uninstall-windows.ps1
 
-          sha256sum host/* scripts/* *.tar.gz *.zip > SHA256SUMS
+          tag=$(jq -rn --arg tag "$GITHUB_REF_NAME" '$tag | @uri')
+          release_url="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag"
+          for path in scripts/install-* scripts/uninstall-*; do
+            script=${path##*/}
+            sed -e "s|@RELEASE_DOWNLOAD_URL@|$release_url|g" \
+              -e "s|@HOST_SCRIPT@|$script|g" \
+              "$GITHUB_WORKSPACE/host/packaging/download.${script##*.}.in" > "$script"
+          done
+
+          sha256sum host/* scripts/* *.sh *.ps1 *.tar.gz *.zip > SHA256SUMS
 
       - name: Generate signed build provenance
         id: provenance
@@ -95,7 +107,7 @@ jobs:
           release_dir="$RUNNER_TEMP/tcp-mqtt-release"
           cp "$BUNDLE_PATH" "$release_dir/tcp-mqtt-host-provenance.jsonl"
           cd "$release_dir"
-          assets=( *.tar.gz *.zip SHA256SUMS tcp-mqtt-host-provenance.jsonl )
+          assets=( *.tar.gz *.zip *.sh *.ps1 SHA256SUMS tcp-mqtt-host-provenance.jsonl )
 
           if is_draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq '.isDraft'); then
             if [[ "$is_draft" != true ]]; then

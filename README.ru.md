@@ -101,7 +101,7 @@
 
 На скриншотах остались прежние подсказки. После установки можно сразу запустить мост, а удалить хост можно при открытом Chrome.
 
-Для ручной установки понадобится ID расширения со страницы `chrome://extensions`. Команды ниже скачивают скрипт и готовый бинарник хоста из одного коммита в GitHub.
+Для ручной установки понадобится ID расширения со страницы `chrome://extensions`. Скачай и распакуй архив релиза для своей платформы, затем запусти команды из распакованной папки.
 
 Скрипт установки регистрирует хост в браузере и добавляет доверие к локальному WSS-сертификату.
 
@@ -109,108 +109,21 @@
 
 Запускай команды под пользователем, который запускает Chrome. Для настройки доверия скрипты вызовут `sudo`. На Linux нужны `certutil` (`libnss3-tools` на Debian и Ubuntu, `nss-tools` на Fedora и RHEL) и системный пакет `ca-certificates`.
 
-<details>
-<summary><strong>Установить хост</strong></summary>
-
-```bash
-bash <<'BASH'
-set -euo pipefail
-
-case "$(uname -s)" in
-  Darwin) platform=macos; binary=tcp-mqtt-host-macos-arm64 ;;
-  Linux) platform=linux; binary=tcp-mqtt-host-linux-amd64 ;;
-  *) printf '%s\n' 'Команда предназначена для macOS и Linux.' >&2; exit 1 ;;
-esac
-read -r -p 'ID расширения из chrome://extensions: ' extension_id </dev/tty
-
-curl_https() {
-  curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' "$@"
-}
-
-repo=homoSanyok/tcp-mqtt
-revision=$(curl_https -H 'Accept: application/vnd.github.sha' "https://api.github.com/repos/$repo/commits/main")
-[[ $revision =~ ^[0-9a-f]{40}$ ]] || { printf '%s\n' 'Не удалось получить коммит main.' >&2; exit 1; }
-work_dir=$(mktemp -d "${TMPDIR:-/tmp}/tcp-mqtt.XXXXXXXX")
-trap 'rm -rf -- "$work_dir"' EXIT
-mkdir "$work_dir/scripts" "$work_dir/host"
-
-script="scripts/install-$platform.sh"
-for file in "$script" scripts/host-unix.sh "host/$binary"; do
-  curl_https "https://raw.githubusercontent.com/$repo/$revision/$file" -o "$work_dir/$file"
-done
-chmod u+x "$work_dir/host/$binary"
-bash "$work_dir/$script" "$extension_id" </dev/tty
-BASH
-```
-
-</details>
-
-<details>
-<summary>Удалить хост</summary>
-
-```bash
-bash <<'BASH'
-set -euo pipefail
-
-case "$(uname -s)" in
-  Darwin) platform=macos; binary=tcp-mqtt-host-macos-arm64 ;;
-  Linux) platform=linux; binary=tcp-mqtt-host-linux-amd64 ;;
-  *) printf '%s\n' 'Команда предназначена для macOS и Linux.' >&2; exit 1 ;;
-esac
-
-curl_https() {
-  curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' "$@"
-}
-
-repo=homoSanyok/tcp-mqtt
-revision=$(curl_https -H 'Accept: application/vnd.github.sha' "https://api.github.com/repos/$repo/commits/main")
-[[ $revision =~ ^[0-9a-f]{40}$ ]] || { printf '%s\n' 'Не удалось получить коммит main.' >&2; exit 1; }
-work_dir=$(mktemp -d "${TMPDIR:-/tmp}/tcp-mqtt.XXXXXXXX")
-trap 'rm -rf -- "$work_dir"' EXIT
-mkdir "$work_dir/scripts" "$work_dir/host"
-
-script="scripts/uninstall-$platform.sh"
-for file in "$script" scripts/host-unix.sh "host/$binary"; do
-  curl_https "https://raw.githubusercontent.com/$repo/$revision/$file" -o "$work_dir/$file"
-done
-chmod u+x "$work_dir/host/$binary"
-bash "$work_dir/$script" </dev/tty
-BASH
-```
-
-</details>
+| Платформа | Архив релиза | Установка | Удаление |
+| --- | --- | --- | --- |
+| macOS | [macOS ARM64](https://github.com/homoSanyok/tcp-mqtt/releases/latest/download/tcp-mqtt-host-macos-arm64.tar.gz) | `bash scripts/install-macos.sh YOUR_EXTENSION_ID` | `bash scripts/uninstall-macos.sh` |
+| Linux | [Linux x86-64](https://github.com/homoSanyok/tcp-mqtt/releases/latest/download/tcp-mqtt-host-linux-amd64.tar.gz) | `bash scripts/install-linux.sh YOUR_EXTENSION_ID` | `bash scripts/uninstall-linux.sh` |
 
 ### Windows (x64)
 
-Открой Windows PowerShell от имени администратора под той же учётной записью, из которой запускаешь Chrome.
+Открой Windows PowerShell от имени администратора под той же учётной записью, из которой запускаешь Chrome. [Windows x64 ZIP](https://github.com/homoSanyok/tcp-mqtt/releases/latest/download/tcp-mqtt-host-windows-amd64.zip)
 
 <details>
 <summary><strong>Установить хост</strong></summary>
 
 ```powershell
-& {
-    $ErrorActionPreference = 'Stop'
-    $extensionId = Read-Host 'ID расширения из chrome://extensions'
-    $repo = 'homoSanyok/tcp-mqtt'
-    $revision = (Invoke-RestMethod "https://api.github.com/repos/$repo/commits/main").sha
-    if ($revision -cnotmatch '^[0-9a-f]{40}$') { throw 'Не удалось получить коммит main.' }
-
-    $workDir = Join-Path ([IO.Path]::GetTempPath()) ('tcp-mqtt-' + [Guid]::NewGuid().ToString('N'))
-    New-Item -ItemType Directory -Path $workDir | Out-Null
-    try {
-        New-Item -ItemType Directory -Path "$workDir/scripts", "$workDir/host" | Out-Null
-        $script = 'scripts/install-windows.ps1'
-        foreach ($file in $script, 'host/tcp-mqtt-host-windows-amd64.exe') {
-            Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/$repo/$revision/$file" -OutFile (Join-Path $workDir $file)
-        }
-        $scriptPath = Join-Path $workDir $script
-        Unblock-File -LiteralPath $scriptPath
-        powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File $scriptPath -ExtensionId $extensionId
-        if ($LASTEXITCODE -ne 0) { throw "Ошибка скрипта tcp-mqtt, код $LASTEXITCODE." }
-    } finally {
-        Remove-Item -LiteralPath $workDir -Recurse -Force
-    }
-}
+Unblock-File -LiteralPath .\scripts\install-windows.ps1
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\install-windows.ps1 -ExtensionId 'YOUR_EXTENSION_ID'
 ```
 
 </details>
@@ -219,28 +132,8 @@ BASH
 <summary>Удалить хост</summary>
 
 ```powershell
-& {
-    $ErrorActionPreference = 'Stop'
-    $repo = 'homoSanyok/tcp-mqtt'
-    $revision = (Invoke-RestMethod "https://api.github.com/repos/$repo/commits/main").sha
-    if ($revision -cnotmatch '^[0-9a-f]{40}$') { throw 'Не удалось получить коммит main.' }
-
-    $workDir = Join-Path ([IO.Path]::GetTempPath()) ('tcp-mqtt-' + [Guid]::NewGuid().ToString('N'))
-    New-Item -ItemType Directory -Path $workDir | Out-Null
-    try {
-        New-Item -ItemType Directory -Path "$workDir/scripts", "$workDir/host" | Out-Null
-        $script = 'scripts/uninstall-windows.ps1'
-        foreach ($file in $script, 'host/tcp-mqtt-host-windows-amd64.exe') {
-            Invoke-WebRequest -UseBasicParsing -Uri "https://raw.githubusercontent.com/$repo/$revision/$file" -OutFile (Join-Path $workDir $file)
-        }
-        $scriptPath = Join-Path $workDir $script
-        Unblock-File -LiteralPath $scriptPath
-        powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File $scriptPath
-        if ($LASTEXITCODE -ne 0) { throw "Ошибка скрипта tcp-mqtt, код $LASTEXITCODE." }
-    } finally {
-        Remove-Item -LiteralPath $workDir -Recurse -Force
-    }
-}
+Unblock-File -LiteralPath .\scripts\uninstall-windows.ps1
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\uninstall-windows.ps1
 ```
 
 </details>

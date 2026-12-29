@@ -10,9 +10,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 
 import { CopyButton } from '../shared/CopyButton';
 
-const nativeHostRepository = 'homoSanyok/tcp-mqtt';
-const nativeHostRevisionUrl = `https://api.github.com/repos/${nativeHostRepository}/commits/main`;
-const nativeHostSource = `https://raw.githubusercontent.com/${nativeHostRepository}`;
+const nativeHostReleaseUrl = 'https://github.com/homoSanyok/tcp-mqtt/releases/latest/download';
 
 export type NativeHostOS = 'win' | 'mac' | 'linux';
 type NativeHostAction = 'install' | 'uninstall';
@@ -23,53 +21,38 @@ const installationOSItems: { value: NativeHostOS; label: string }[] = [
   { value: 'linux', label: 'Linux' },
 ];
 
-const nativeHostFiles = {
-  win: { scriptSuffix: 'windows.ps1', binary: 'host/tcp-mqtt-host-windows-amd64.exe' },
-  mac: { scriptSuffix: 'macos.sh', binary: 'host/tcp-mqtt-host-macos-arm64' },
-  linux: { scriptSuffix: 'linux.sh', binary: 'host/tcp-mqtt-host-linux-amd64' },
+const nativeHostScriptSuffix = {
+  win: 'windows.ps1',
+  mac: 'macos.sh',
+  linux: 'linux.sh',
 };
 
 function getNativeHostCommand(os: NativeHostOS, action: NativeHostAction): string {
-  const { scriptSuffix, binary } = nativeHostFiles[os];
-  const script = `scripts/${action}-${scriptSuffix}`;
+  const scriptUrl = `${nativeHostReleaseUrl}/${action}-${nativeHostScriptSuffix[os]}`;
 
   if (os === 'win') {
     const extensionArg = action === 'install' ? ` -ExtensionId '${browser.runtime.id}'` : '';
     return `& {
       $ErrorActionPreference = 'Stop';
-      $revision = (Invoke-RestMethod -Uri '${nativeHostRevisionUrl}').sha;
-      if ($revision -cnotmatch '^[0-9a-f]{40}$') { throw 'Could not resolve the main commit' };
-      $tcpMqttDir = Join-Path ([IO.Path]::GetTempPath()) ('tcp-mqtt-' + [Guid]::NewGuid().ToString('N'));
-      New-Item -ItemType Directory -Path $tcpMqttDir | Out-Null;
+      $script = Join-Path ([IO.Path]::GetTempPath()) ('tcp-mqtt-' + [Guid]::NewGuid().ToString('N') + '.ps1');
       try {
-        New-Item -ItemType Directory -Path "$tcpMqttDir/scripts", "$tcpMqttDir/host" | Out-Null;
-        foreach ($file in '${script}', '${binary}') {
-          Invoke-WebRequest -UseBasicParsing -Uri "${nativeHostSource}/$revision/$file" -OutFile (Join-Path $tcpMqttDir $file);
-        };
-        $scriptPath = Join-Path $tcpMqttDir '${script}';
-        Unblock-File -LiteralPath $scriptPath;
-        powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File $scriptPath${extensionArg};
+        Invoke-WebRequest -UseBasicParsing -Uri '${scriptUrl}' -OutFile $script;
+        Unblock-File -LiteralPath $script;
+        powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File $script${extensionArg};
         if ($LASTEXITCODE -ne 0) { throw "tcp-mqtt script failed with exit code $LASTEXITCODE" };
       } finally {
-        Remove-Item -LiteralPath $tcpMqttDir -Recurse -Force;
+        Remove-Item -LiteralPath $script -Force -ErrorAction SilentlyContinue;
       }
     }`.replace(/\n\s*/g, ' ');
   }
 
-  const extensionArg = action === 'install' ? ` '${browser.runtime.id}'` : '';
-  const curl = 'curl --fail --silent --show-error --location --proto "=https" --proto-redir "=https"';
+  const extensionArg = action === 'install' ? ` --extension-id '${browser.runtime.id}'` : '';
   const command = [
     'set -e;',
-    `revision=$(${curl} --header "Accept: application/vnd.github.sha" "${nativeHostRevisionUrl}");`,
-    '[[ $revision =~ ^[0-9a-f]{40}$ ]] || { printf "%s\\n" "Could not resolve the main commit" >&2; exit 1; };',
-    'tcpMqttDir=$(mktemp -d "${TMPDIR:-/tmp}/tcp-mqtt.XXXXXXXX");',
-    'cleanup() { rm -rf -- "$tcpMqttDir"; }; trap cleanup EXIT;',
-    'mkdir -- "$tcpMqttDir/scripts" "$tcpMqttDir/host";',
-    `for file in ${script} scripts/host-unix.sh ${binary}; do`,
-    `${curl} "${nativeHostSource}/$revision/$file" --output "$tcpMqttDir/$file";`,
-    'done;',
-    `chmod u+x "$tcpMqttDir/${binary}";`,
-    `bash "$tcpMqttDir/${script}" "$@"`,
+    'file=$(mktemp "${TMPDIR:-/tmp}/tcp-mqtt.XXXXXXXX");',
+    'cleanup() { rm -f -- "$file"; }; trap cleanup EXIT;',
+    `curl -fsSL --proto "=https" --proto-redir "=https" "${scriptUrl}" -o "$file";`,
+    'bash "$file" "$@"',
   ].join(' ');
   return `bash -c '${command}' tcp-mqtt${extensionArg}`;
 }
