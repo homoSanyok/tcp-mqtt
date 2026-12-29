@@ -47,7 +47,20 @@ jobs:
           GOOS=windows GOARCH=amd64 go build -mod=readonly -trimpath \
             -o "$host_dir/tcp-mqtt-host-windows-amd64.exe" .
 
-      - name: Package hosts and installation scripts
+      - name: Set up Node.js
+        uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
+        with:
+          node-version: '22'
+          check-latest: true
+          cache: npm
+
+      - name: Build the Chrome extension
+        run: |
+          npm ci
+          npm run build
+          install -D -m 644 extension/.output/*-chrome.zip "$RUNNER_TEMP/tcp-mqtt-release/chrome.zip"
+
+      - name: Package hosts and calculate release checksums
         run: |
           release_dir="$RUNNER_TEMP/tcp-mqtt-release"
           mkdir -p "$release_dir/scripts"
@@ -95,4 +108,4 @@ jobs:
 
           gh release create "$GITHUB_REF_NAME" "${assets[@]}" \
             --verify-tag --draft --title "$GITHUB_REF_NAME" \
-            --notes "Native hosts built from commit $GITHUB_SHA."
+            --notes "Chrome extension and native hosts built from commit $GITHUB_SHA."
