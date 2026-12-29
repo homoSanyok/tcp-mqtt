@@ -6,6 +6,8 @@ The extension lets existing web MQTT clients connect to brokers over a standard 
 
 ## Release description
 
+Always return the complete release description in a single fenced `markdown` code block so it can be copied directly.
+
 Start the GitHub release description with a short English headline that summarizes the main change since the previous release. Add one bullet per relevant change and explain how the new behavior works. End with the download line, replacing `<version>` with the release version without the `v` prefix.
 
 ```markdown
