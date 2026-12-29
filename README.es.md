@@ -58,9 +58,9 @@ El host está disponible para [macOS con Apple Silicon y Linux x86-64](#macos-ap
 
 ### Conexión a un broker
 
-1. Introduce la dirección TCP del broker en el panel de la extensión, por ejemplo, `tcp://127.0.0.1:1883`. Indica el ID de cliente, el nombre de usuario y la contraseña si hace falta.
+1. Introduce la dirección TCP del broker en el panel de la extensión, por ejemplo, `tcp://127.0.0.1:1883`. Indica un ID de cliente si quieres sustituir el que envía tu cliente MQTT.
 2. Haz clic en **Start bridge** y copia la dirección WSS del panel.
-3. En MQTTX Web, selecciona `wss://` y copia el nombre del host y el puerto de esa dirección en los campos **Host** y **Port**.
+3. En MQTTX Web, selecciona `wss://` y copia el nombre del host y el puerto de esa dirección en los campos **Host** y **Port**. Si el broker requiere autenticación, introduce su nombre de usuario y su contraseña en MQTTX Web.
 
 <p align="center">
   <img src="./extension/public/disconnected.png" width="320" alt="El puente está desconectado y el panel de tcp-mqtt muestra los ajustes de conexión al broker.">
@@ -184,11 +184,11 @@ La orden `publish` utiliza la conexión MQTT que abrió `connect` en el mismo pr
 
 La orden `startBridge` indica la dirección TCP del broker e inicia el socket de escucha WSS. El host en Go se conecta al broker por TCP cuando recibe una conexión WebSocket. La orden `status` devuelve `connected: true` mientras el socket está activo.
 
-Puedes indicar `clientId`, `username` y `password` en `connection`. Si indicas `clientId`, el host lo incluye en el paquete `CONNECT` saliente. Si indicas `username`, utiliza el nombre de usuario y la contraseña de `connection`. Cuando esos campos están vacíos, el host conserva los valores que envió el cliente. Una respuesta con `bridgeCredentials: true` indica que el host admite esa configuración.
+Con `startBridge`, el host reenvía el nombre de usuario y la contraseña del paquete `CONNECT` del cliente MQTT. El campo opcional `connection.clientId` sustituye el ID de cliente del paquete. Una respuesta con `bridgeClientId: true` indica que el host admite esta sustitución.
 
 ```json
 {"id":"6","type":"startBridge","connection":{"broker":"tcp://broker.example.com:1883"},"allowedOrigins":["https://mqttx.app"]}
-{"id":"6","ok":true,"wssUrl":"wss://localhost:1883","mqttOverWs":true,"bridgeCredentials":true}
+{"id":"6","ok":true,"wssUrl":"wss://localhost:1883","mqttOverWs":true,"bridgeClientId":true}
 ```
 
 ### WebSocket

@@ -34,7 +34,7 @@ const PopupContext = createContext<PopupContextValue | null>(null);
 
 export function Layout(): ReactNode {
   const [phase, setPhase] = useState<ConnectionPhase>('loading');
-  const [form, setForm] = useForm(isFormLocked);
+  const [form, setForm, loadingForm] = useForm(isFormLocked);
   const [status, setConnect] = useConnect(form, setPhase);
   const formId = useId();
   const busy = phase === 'connecting' || phase === 'disconnecting';
@@ -44,7 +44,7 @@ export function Layout(): ReactNode {
   const [selectedLocation, setLocation] = useLocation();
   const isComponentMissing = isThere === false;
   const location = isComponentMissing ? 'update' : selectedLocation;
-  const loading = phase === 'loading' || isThere === undefined;
+  const loading = loadingForm || phase === 'loading' || isThere === undefined;
   const installationActive = isComponentMissing || isNeedsUpdate;
   const isMonitoringView = location === 'home' && !installationActive && status.connectStatus;
 

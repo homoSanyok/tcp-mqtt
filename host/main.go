@@ -30,6 +30,7 @@ type response struct {
 	WSSURL            string               `json:"wssUrl,omitempty"`
 	Connected         *bool                `json:"connected,omitempty"`
 	MQTTOverWS        bool                 `json:"mqttOverWs,omitempty"`
+	BridgeClientID    bool                 `json:"bridgeClientId,omitempty"`
 	BridgeCredentials bool                 `json:"bridgeCredentials,omitempty"`
 	OriginAllowlist   bool                 `json:"originAllowlist,omitempty"`
 	BrokerTLS         bool                 `json:"brokerTLS,omitempty"`
@@ -114,14 +115,16 @@ func handleRequest(session *mqttSession, body []byte) response {
 			return response{ID: req.ID, Error: err.Error()}
 		}
 		reply := response{
-			ID:                req.ID,
-			OK:                true,
-			WSURL:             session.socket.url,
-			WSSURL:            session.socket.secureURL,
-			MQTTOverWS:        true,
-			BridgeCredentials: bridgeOnly,
+			ID:             req.ID,
+			OK:             true,
+			WSURL:          session.socket.url,
+			WSSURL:         session.socket.secureURL,
+			MQTTOverWS:     true,
+			BridgeClientID: bridgeOnly,
 		}
 		if bridgeOnly {
+			// Older extensions also check bridgeCredentials when they only set a Client ID.
+			reply.BridgeCredentials = req.Connection.Username == "" && req.Connection.Password == ""
 			reply.Traffic = session.socket.traffic.snapshot()
 			reply.Messages = session.socket.messages.snapshot()
 		}

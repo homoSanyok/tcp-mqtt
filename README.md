@@ -58,9 +58,9 @@ The host is available for [macOS on Apple Silicon and Linux x86-64](#macos-apple
 
 ### Connecting to a broker
 
-1. Enter the broker’s TCP address in the extension popup, for example `tcp://127.0.0.1:1883`. Enter a Client ID, username, and password if needed.
+1. Enter the broker’s TCP address in the extension popup, for example `tcp://127.0.0.1:1883`. Enter a Client ID if you want the bridge to override the one from your MQTT client.
 2. Click **Start bridge** and copy the WSS address from the popup.
-3. In MQTTX Web, select `wss://` and copy the hostname and port from that address into the **Host** and **Port** fields.
+3. In MQTTX Web, select `wss://` and copy the hostname and port from that address into the **Host** and **Port** fields. If the broker requires authentication, enter its username and password in MQTTX Web.
 
 <p align="center">
   <img src="./extension/public/disconnected.png" width="320" alt="The bridge is disconnected and the broker connection settings are available in the tcp-mqtt popup.">
@@ -184,11 +184,11 @@ The `publish` command uses the MQTT connection opened by `connect` in the same p
 
 The `startBridge` command specifies the broker’s TCP address and starts the WSS listener. The Go host connects to the broker over TCP when a WebSocket client connects. The `status` command returns `connected: true` while the listener is active.
 
-You can set `clientId`, `username`, and `password` in `connection`. The host inserts `clientId` into the outgoing `CONNECT` packet when present. If `username` is set, the host uses the username and password from `connection`. When these fields are empty, the host preserves the values sent by the client. A response with `bridgeCredentials: true` indicates support for these settings.
+For `startBridge`, the host forwards the username and password from the MQTT client’s `CONNECT` packet. An optional `connection.clientId` overrides the packet’s Client ID. A response with `bridgeClientId: true` indicates support for this override.
 
 ```json
 {"id":"6","type":"startBridge","connection":{"broker":"tcp://broker.example.com:1883"},"allowedOrigins":["https://mqttx.app"]}
-{"id":"6","ok":true,"wssUrl":"wss://localhost:1883","mqttOverWs":true,"bridgeCredentials":true}
+{"id":"6","ok":true,"wssUrl":"wss://localhost:1883","mqttOverWs":true,"bridgeClientId":true}
 ```
 
 ### WebSocket

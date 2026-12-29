@@ -35,7 +35,7 @@ type webSocketSession struct {
 	secureURL           string
 	token               string
 	broker              mqttBroker
-	connectConfig       mqttConfig
+	clientIDOverride    string
 	allowedOrigins      originAllowlist
 	traffic             mqttTraffic
 	messages            mqttMessageLog
@@ -115,7 +115,7 @@ func (origins originAllowlist) allows(r *http.Request) bool {
 	return err == nil && site.Host == net.JoinHostPort(host, strconv.FormatUint(port, 10))
 }
 
-func startWebSocket(broker mqttBroker, config *webSocketTLSConfig, bridgeOnly bool, connection mqttConfig, origins originAllowlist, reportBrokerFailure func(string)) (*webSocketSession, error) {
+func startWebSocket(broker mqttBroker, config *webSocketTLSConfig, bridgeOnly bool, clientIDOverride string, origins originAllowlist, reportBrokerFailure func(string)) (*webSocketSession, error) {
 	tlsConfig, secureHost, err := loadWebSocketTLS(config)
 	if err != nil {
 		return nil, err
@@ -137,7 +137,7 @@ func startWebSocket(broker mqttBroker, config *webSocketTLSConfig, bridgeOnly bo
 		reportBrokerFailure: reportBrokerFailure,
 	}
 	if bridgeOnly {
-		session.connectConfig = connection
+		session.clientIDOverride = clientIDOverride
 		port := strconv.Itoa(listener.Addr().(*net.TCPAddr).Port)
 		session.secureURL = "wss://" + net.JoinHostPort(secureHost, port)
 		listener = tls.NewListener(listener, tlsConfig)

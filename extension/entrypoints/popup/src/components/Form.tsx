@@ -30,7 +30,7 @@ export function Form({ context, id }: FormProps): ReactNode {
   const authorizing = trustRequired && busy;
   const brokerPort = form.useTLS ? '8883' : '1883';
 
-  function updateField(field: 'url' | 'clientId' | 'login' | 'password', value: string): void {
+  function updateField(field: 'url' | 'clientId', value: string): void {
     setForm({ ...form, [field]: field === 'url' ? value : value || null });
   }
 
@@ -138,29 +138,6 @@ export function Form({ context, id }: FormProps): ReactNode {
                 </p>
               </Field>
             )}
-            <div className="grid grid-cols-2 gap-3">
-              <Field>
-                <Label htmlFor="username">Username</Label>
-                <Input
-                  id="username"
-                  value={form.login ?? ''}
-                  autoComplete="username"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  onChange={(event) => updateField('login', event.currentTarget.value)}
-                />
-              </Field>
-              <Field>
-                <Label htmlFor="password">Password</Label>
-                <Input
-                  id="password"
-                  type="password"
-                  value={form.password ?? ''}
-                  autoComplete="current-password"
-                  onChange={(event) => updateField('password', event.currentTarget.value)}
-                />
-              </Field>
-            </div>
           </fieldset>
           {trustRequired && (
             <Alert>

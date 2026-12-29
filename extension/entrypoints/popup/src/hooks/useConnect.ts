@@ -72,16 +72,11 @@ async function readBrokerCertificate(file: File): Promise<string> {
 
 function startCommand(form: BrokerForm, authorizeLocalWss: boolean): StartCommand {
   const broker = brokerUrl(form.url, form.useTLS);
-  if (form.password && !form.login) {
-    throw new Error('Enter a username when using a broker password.');
-  }
   return {
     type: 'startBridge',
     connection: {
       broker,
       clientId: form.clientId?.trim() ?? '',
-      username: form.login || undefined,
-      password: form.password || undefined,
     },
     authorizeLocalWss,
   };

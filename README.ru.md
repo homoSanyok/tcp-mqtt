@@ -58,9 +58,9 @@
 
 ### Подключение к брокеру
 
-1. В окне расширения введи TCP-адрес брокера, например `tcp://127.0.0.1:1883`. При необходимости укажи Client ID, логин и пароль.
+1. В окне расширения введи TCP-адрес брокера, например `tcp://127.0.0.1:1883`. Укажи Client ID, если хочешь заменить идентификатор, который передаёт MQTT-клиент.
 2. Нажми **Запустить мост** и скопируй WSS-адрес из окна расширения.
-3. В MQTTX Web выбери `wss://` и перенеси хост и порт из полученного адреса в поля **Host** и **Port**.
+3. В MQTTX Web выбери `wss://` и перенеси хост и порт из полученного адреса в поля **Host** и **Port**. Если брокер требует аутентификацию, введи логин и пароль в MQTTX Web.
 
 <p align="center">
   <img src="./extension/public/disconnected.png" width="320" alt="Мост отключён. В окне tcp-mqtt доступны параметры подключения к брокеру.">
@@ -184,11 +184,11 @@ WXT открывает Chrome с постоянным профилем `extensio
 
 Команда `startBridge` указывает TCP-адрес брокера и запускает слушатель WSS. Go-хост соединяется с брокером по TCP при входящем WebSocket-подключении. Команда `status` возвращает `connected: true`, пока слушатель активен.
 
-В `connection` можно указать `clientId`, `username` и `password`. Если задан `clientId`, Go-хост подставляет его в исходящий `CONNECT`. Если задан `username`, хост использует логин и пароль из `connection`. Когда эти поля пустые, хост сохраняет параметры, которые передал клиент. Ответ `bridgeCredentials: true` означает, что хост поддерживает эти настройки.
+Для `startBridge` хост передаёт логин и пароль из пакета `CONNECT` MQTT-клиента. Необязательный параметр `connection.clientId` заменяет Client ID в пакете. Ответ `bridgeClientId: true` означает, что хост поддерживает такую замену.
 
 ```json
 {"id":"6","type":"startBridge","connection":{"broker":"tcp://broker.example.com:1883"},"allowedOrigins":["https://mqttx.app"]}
-{"id":"6","ok":true,"wssUrl":"wss://localhost:1883","mqttOverWs":true,"bridgeCredentials":true}
+{"id":"6","ok":true,"wssUrl":"wss://localhost:1883","mqttOverWs":true,"bridgeClientId":true}
 ```
 
 ### WebSocket

@@ -166,7 +166,7 @@ func (t *mqttTunnel) relay() {
 		t.finish(t.writeToSocket())
 	}()
 
-	t.finish(t.writeToBroker(t.session.connectConfig))
+	t.finish(t.writeToBroker())
 	<-done
 }
 
@@ -250,10 +250,10 @@ func (t *mqttTunnel) forwardToSocket(reader io.Reader, buffer []byte, monitor *m
 	}
 }
 
-func (t *mqttTunnel) writeToBroker(config mqttConfig) error {
+func (t *mqttTunnel) writeToBroker() error {
 	stream := bufio.NewReader(&mqttWebSocketReader{socket: t.socket})
-	if config.ClientID != "" || config.Username != "" {
-		packet, err := t.readConnect(stream, config)
+	if clientID := t.session.clientIDOverride; clientID != "" {
+		packet, err := t.readConnect(stream, clientID)
 		if err != nil {
 			return nil
 		}
@@ -287,12 +287,12 @@ func (t *mqttTunnel) writeToBroker(config mqttConfig) error {
 	}
 }
 
-func (t *mqttTunnel) readConnect(reader *bufio.Reader, config mqttConfig) ([]byte, error) {
+func (t *mqttTunnel) readConnect(reader *bufio.Reader, clientID string) ([]byte, error) {
 	if err := t.socket.SetReadDeadline(time.Now().Add(connectTimeout)); err != nil {
 		return nil, err
 	}
 	t.requestedVersion.Store(peekMQTTConnectVersion(reader))
-	packet, err := readMQTTConnect(reader, config)
+	packet, err := readMQTTConnect(reader, clientID)
 	if err != nil {
 		message := websocket.FormatCloseMessage(websocket.CloseProtocolError, "Invalid MQTT CONNECT packet")
 		_ = t.socket.WriteControl(websocket.CloseMessage, message, time.Now().Add(webSocketTimeout))

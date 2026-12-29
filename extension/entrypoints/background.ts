@@ -9,13 +9,12 @@ interface MqttSettings {
   broker: string;
   brokerCA?: string;
   clientId: string;
-  username?: string;
 }
 
 export type MqttCommand =
   | {
       type: 'startBridge';
-      connection: MqttSettings & { password?: string };
+      connection: MqttSettings;
       authorizeLocalWss?: boolean;
     }
   | { type: 'disconnect' };
@@ -70,6 +69,7 @@ interface NativeReply {
   wssUrl?: string;
   connected?: boolean;
   mqttOverWs?: boolean;
+  bridgeClientId?: boolean;
   bridgeCredentials?: boolean;
   originAllowlist?: boolean;
   brokerTLS?: boolean;
@@ -107,6 +107,7 @@ function isNativeReply(reply: unknown): reply is NativeReply {
     (!('errorCode' in reply) || typeof reply.errorCode === 'string') &&
     (!('wssUrl' in reply) || typeof reply.wssUrl === 'string') &&
     (!('mqttOverWs' in reply) || typeof reply.mqttOverWs === 'boolean') &&
+    (!('bridgeClientId' in reply) || typeof reply.bridgeClientId === 'boolean') &&
     (!('bridgeCredentials' in reply) || typeof reply.bridgeCredentials === 'boolean') &&
     (!('originAllowlist' in reply) || typeof reply.originAllowlist === 'boolean') &&
     (!('brokerTLS' in reply) || typeof reply.brokerTLS === 'boolean') &&
@@ -125,7 +126,7 @@ export default defineBackground(() => {
   let pending: NativeCommand['type'] | undefined;
   let startRequest: StartCommand | undefined;
   let originUpdates = Promise.resolve();
-  let usesBrokerSettings = false;
+  let usesClientIdOverride = false;
   let replyTimer: ReturnType<typeof setTimeout> | undefined;
   let statusTimer: ReturnType<typeof setInterval> | undefined;
 
@@ -194,7 +195,8 @@ export default defineBackground(() => {
       await originUpdates;
       const allowedOrigins = await readTrustedOrigins();
       if (nativePort === port) {
-        send({ ...command, allowedOrigins });
+        const { broker, brokerCA, clientId } = command.connection;
+        send({ ...command, connection: { broker, brokerCA, clientId }, allowedOrigins });
       }
     } catch (error) {
       if (nativePort === port) {
@@ -236,7 +238,8 @@ export default defineBackground(() => {
         break;
       }
       case 'startBridge':
-        if (!reply.wssUrl || reply.mqttOverWs !== true || (usesBrokerSettings && reply.bridgeCredentials !== true)) {
+        if (!reply.wssUrl || reply.mqttOverWs !== true ||
+          (usesClientIdOverride && reply.bridgeClientId !== true && reply.bridgeCredentials !== true)) {
           finish('Переустановите Go-хост из текущей версии проекта.', 'nativeHost');
           return;
         }
@@ -290,7 +293,7 @@ export default defineBackground(() => {
       return;
     }
 
-    usesBrokerSettings = command.connection.clientId !== '' || command.connection.username !== undefined;
+    usesClientIdOverride = command.connection.clientId !== '';
     startRequest = command;
     setState({ phase: 'connecting', setupRequired: command.authorizeLocalWss ? 'localWss' : undefined });
     try {

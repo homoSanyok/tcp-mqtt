@@ -12,24 +12,11 @@ const (
 	mqttConnectHeader      = 0x10
 	mqttVersion31          = 3
 	mqttVersion5           = 5
-	mqttWillFlag           = 1 << 2
-	mqttPasswordFlag       = 1 << 6
-	mqttUsernameFlag       = 1 << 7
 	maxMQTTConnectField    = 1<<16 - 1
 	maxMQTTRemainingLength = 1<<28 - 1
 )
 
-func (cfg mqttConfig) validateConnectFields() error {
-	if len(cfg.ClientID) > maxMQTTConnectField || len(cfg.Username) > maxMQTTConnectField || len(cfg.Password) > maxMQTTConnectField {
-		return errors.New("MQTT client ID, username and password must each fit in 65535 bytes")
-	}
-	if cfg.Password != "" && cfg.Username == "" {
-		return errors.New("MQTT username is required when a password is configured")
-	}
-	return nil
-}
-
-func readMQTTConnect(stream *bufio.Reader, cfg mqttConfig) ([]byte, error) {
+func readMQTTConnect(stream *bufio.Reader, clientID string) ([]byte, error) {
 	header, err := stream.ReadByte()
 	if err != nil {
 		return nil, err
@@ -48,10 +35,10 @@ func readMQTTConnect(stream *bufio.Reader, cfg mqttConfig) ([]byte, error) {
 	if len(body) != remaining {
 		return nil, io.ErrUnexpectedEOF
 	}
-	return applyMQTTConnectFields(body, cfg)
+	return replaceMQTTClientID(body, clientID)
 }
 
-func applyMQTTConnectFields(body []byte, cfg mqttConfig) ([]byte, error) {
+func replaceMQTTClientID(body []byte, clientID string) ([]byte, error) {
 	payload := bytes.NewReader(body)
 	if err := skipMQTTField(payload); err != nil {
 		return nil, err
@@ -63,7 +50,6 @@ func applyMQTTConnectFields(body []byte, cfg mqttConfig) ([]byte, error) {
 	if version != mqttVersion31 && version != mqttVersion311 && version != mqttVersion5 {
 		return nil, errors.New("unsupported MQTT protocol level")
 	}
-	flagsIndex := len(body) - payload.Len()
 	if err := skipMQTTBytes(payload, 3); err != nil {
 		return nil, err
 	}
@@ -78,37 +64,7 @@ func applyMQTTConnectFields(body []byte, cfg mqttConfig) ([]byte, error) {
 		return nil, err
 	}
 	clientIDEnd := len(body) - payload.Len()
-	clientID := body[clientIDStart:clientIDEnd]
-	if cfg.ClientID != "" {
-		clientID = appendMQTTField(nil, cfg.ClientID)
-	}
-
-	tail := body[clientIDEnd:]
-	var credentials []byte
-	if cfg.Username != "" {
-		flags := body[flagsIndex]
-		if flags&mqttWillFlag != 0 {
-			if version == mqttVersion5 {
-				if err := skipMQTTProperties(payload); err != nil {
-					return nil, err
-				}
-			}
-			for range 2 { // Will Topic and Will Payload.
-				if err := skipMQTTField(payload); err != nil {
-					return nil, err
-				}
-			}
-		}
-		tail = body[clientIDEnd : len(body)-payload.Len()]
-		body[flagsIndex] = flags&^mqttPasswordFlag | mqttUsernameFlag
-		credentials = appendMQTTField(credentials, cfg.Username)
-		if cfg.Password != "" {
-			body[flagsIndex] |= mqttPasswordFlag
-			credentials = appendMQTTField(credentials, cfg.Password)
-		}
-	}
-
-	remaining := clientIDStart + len(clientID) + len(tail) + len(credentials)
+	remaining := clientIDStart + 2 + len(clientID) + payload.Len()
 	if remaining > maxMQTTRemainingLength {
 		return nil, errors.New("MQTT CONNECT exceeds the protocol size limit")
 	}
@@ -120,9 +76,9 @@ func applyMQTTConnectFields(body []byte, cfg mqttConfig) ([]byte, error) {
 	}
 	packet = append(packet, byte(remaining))
 	packet = append(packet, body[:clientIDStart]...)
+	packet = binary.BigEndian.AppendUint16(packet, uint16(len(clientID)))
 	packet = append(packet, clientID...)
-	packet = append(packet, tail...)
-	return append(packet, credentials...), nil
+	return append(packet, body[clientIDEnd:]...), nil
 }
 
 func readMQTTLength(reader io.ByteReader) (int, error) {
@@ -213,9 +169,4 @@ func skipMQTTBytes(reader *bytes.Reader, length int) error {
 	}
 	_, err := reader.Seek(int64(length), io.SeekCurrent)
 	return err
-}
-
-func appendMQTTField(dst []byte, value string) []byte {
-	dst = binary.BigEndian.AppendUint16(dst, uint16(len(value)))
-	return append(dst, value...)
 }

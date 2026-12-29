@@ -55,10 +55,8 @@ func (s *mqttSession) connect(cfg mqttConfig, tlsConfig *webSocketTLSConfig, bri
 	if !bridgeOnly && cfg.ClientID == "" {
 		return errors.New("clientId is required")
 	}
-	if bridgeOnly {
-		if err := cfg.validateConnectFields(); err != nil {
-			return err
-		}
+	if bridgeOnly && len(cfg.ClientID) > maxMQTTConnectField {
+		return errors.New("MQTT client ID must fit in 65535 bytes")
 	}
 
 	brokerURL, err := url.Parse(cfg.Broker)
@@ -86,7 +84,6 @@ func (s *mqttSession) connect(cfg mqttConfig, tlsConfig *webSocketTLSConfig, bri
 	}
 	brokerURL.Host = net.JoinHostPort(host, port)
 	broker := mqttBroker{address: brokerURL.Host, tlsConfig: brokerTLS}
-	cfg.BrokerCA = nil
 	s.disconnect()
 	if bridgeOnly {
 		// The web client sends the MQTT CONNECT after the bridge starts.
@@ -96,7 +93,7 @@ func (s *mqttSession) connect(cfg mqttConfig, tlsConfig *webSocketTLSConfig, bri
 		}
 	}
 
-	socket, err := startWebSocket(broker, tlsConfig, bridgeOnly, cfg, origins, s.reportBrokerFailure)
+	socket, err := startWebSocket(broker, tlsConfig, bridgeOnly, cfg.ClientID, origins, s.reportBrokerFailure)
 	if err != nil {
 		return err
 	}
