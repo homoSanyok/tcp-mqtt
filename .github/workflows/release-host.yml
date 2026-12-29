@@ -58,7 +58,7 @@ jobs:
         run: |
           npm ci
           npm run build
-          install -D -m 644 extension/.output/*-chrome.zip "$RUNNER_TEMP/tcp-mqtt-release/chrome.zip"
+          install -m 644 -t "$RUNNER_TEMP/tcp-mqtt-release" extension/.output/*-chrome.zip
 
       - name: Package hosts and calculate release checksums
         run: |
