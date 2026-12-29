@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { browser } from 'wxt/browser';
 
-const nativeHostName = 'com.tcp_mqtt.host';
+import { nativeHostName } from '@/lib/native-host';
 
 type ComponentState = [isThere: boolean | undefined, isNeedsUpdate: boolean];
 

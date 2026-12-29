@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 
-manifest_name=com.tcp_mqtt.host.json
+manifest_name=com.tcp_mqtt.verified_host.json
+legacy_manifest_name=com.tcp_mqtt.host.json
 
 status() {
   printf '[tcp-mqtt] %s\n' "$1" >&2
@@ -18,8 +19,10 @@ use_host_binary() {
   [[ $(id -u) != 0 ]] || die 'Run this script as your browser user. It uses sudo for system trust.'
 
   bundled_host="$script_dir/../host/tcp-mqtt-host-$binary_suffix"
+  bundled_launcher="$script_dir/../host/tcp-mqtt-launcher-$binary_suffix"
   [[ -x "$bundled_host" ]] || die "Host binary missing or not executable: $bundled_host"
-  installed_host="$install_dir/tcp-mqtt-host"
+  [[ -x "$bundled_launcher" ]] || die "Host launcher missing or not executable: $bundled_launcher"
+  installed_host="$install_dir/tcp-mqtt-launcher"
 }
 
 validate_extension_id() {
@@ -27,15 +30,10 @@ validate_extension_id() {
 }
 
 prepare_host_install() {
-  local staged_host certificate_name
+  local certificate_name
   status "Installing the native host at $installed_host."
   umask 077
-  mkdir -p -- "$install_dir"
-  staged_host=$(mktemp "$install_dir/.tcp-mqtt-host.XXXXXXXX")
-  if ! install -m 755 -- "$bundled_host" "$staged_host" || ! mv -f -- "$staged_host" "$installed_host"; then
-    rm -f -- "$staged_host"
-    die "Could not install $installed_host."
-  fi
+  "$bundled_launcher" --install-release "$bundled_host" "$installed_host"
 
   status 'Preparing the localhost TLS certificate.'
   certificate_name=$("$installed_host" --prepare-install-certificate)
@@ -44,7 +42,8 @@ prepare_host_install() {
 
 remove_host_files() {
   status "Removing native host files from $install_dir."
-  rm -f -- "$installed_host" "$install_dir/localhost-tls.pem"
+  rm -f -- "$installed_host" "$install_dir/tcp-mqtt-host" "$install_dir/localhost-tls.pem"
+  rm -f -- "$install_dir"/tcp-mqtt-payload-*
   local certificate
   for certificate in "$install_dir"/certificates/*.pem; do
     [[ -f "$certificate" ]] || continue
@@ -52,6 +51,12 @@ remove_host_files() {
     rm -f -- "$certificate"
   done
   rmdir -- "$install_dir/registrations" "$install_dir/certificates" "$install_dir" 2>/dev/null || true
+}
+
+register_host() {
+  local extension_id=$1 manifest=$2
+  "$installed_host" --install-native-manifest "$extension_id" "$manifest" "$installed_host"
+  "$installed_host" --install-native-manifest "$extension_id" "${manifest%/*}/$legacy_manifest_name" "$installed_host"
 }
 
 use_linux_trust_store() {

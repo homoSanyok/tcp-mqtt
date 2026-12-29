@@ -18,7 +18,7 @@ legacy_profile=${1:-"$script_dir/../extension/.wxt/chrome-data"}
 [[ "$legacy_profile" == /* ]] || legacy_profile="$PWD/$legacy_profile"
 
 status 'Finding the installed localhost TLS certificates.'
-"$bundled_host" --archive-install-certificate "$installed_host"
+"$bundled_launcher" --run-host "$bundled_host" --archive-install-certificate "$installed_host"
 for certificate in "$install_dir"/certificates/*.pem; do
   [[ -f "$certificate" ]] || continue
   name=${certificate##*/}
@@ -46,10 +46,10 @@ for certificate in "$install_dir"/certificates/*.pem; do
 done
 
 status 'Removing the browser native messaging registrations.'
-"$bundled_host" --remove-native-manifests "$installed_host" \
-  "$app_support/Google/Chrome/NativeMessagingHosts/$manifest_name" \
-  "$app_support/Google/ChromeForTesting/NativeMessagingHosts/$manifest_name" \
-  "$app_support/Chromium/NativeMessagingHosts/$manifest_name" \
-  "$legacy_profile/NativeMessagingHosts/$manifest_name"
+"$bundled_launcher" --run-host "$bundled_host" --remove-native-manifests "$installed_host" \
+  "$app_support/Google/Chrome/NativeMessagingHosts/$legacy_manifest_name" \
+  "$app_support/Google/ChromeForTesting/NativeMessagingHosts/$legacy_manifest_name" \
+  "$app_support/Chromium/NativeMessagingHosts/$legacy_manifest_name" \
+  "$legacy_profile/NativeMessagingHosts/$legacy_manifest_name"
 remove_host_files
 printf 'tcp-mqtt removed from macOS. Restart the browser.\n'

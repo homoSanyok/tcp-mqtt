@@ -12,5 +12,14 @@ trap 'rm -rf -- "$work_dir"' EXIT
 
 curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
   --output "$work_dir/$archive" "@RELEASE_DOWNLOAD_URL@/$archive"
+if command -v sha256sum >/dev/null; then
+  digest=$(sha256sum < "$work_dir/$archive")
+else
+  digest=$(shasum -a 256 < "$work_dir/$archive")
+fi
+if [[ ${digest%% *} != '@ARCHIVE_SHA256@' ]]; then
+  printf '%s\n' 'The native host archive SHA-256 does not match the release.' >&2
+  exit 1
+fi
 tar -xzf "$work_dir/$archive" -C "$work_dir"
 bash "$work_dir/scripts/$script" "$@"

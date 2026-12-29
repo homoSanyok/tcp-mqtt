@@ -9,7 +9,7 @@ install_dir="${XDG_DATA_HOME:-"$HOME/.local/share"}/tcp-mqtt"
 use_host_binary Linux x86_64 linux-amd64
 
 status 'Finding the installed localhost TLS certificates.'
-"$bundled_host" --archive-install-certificate "$installed_host"
+"$bundled_launcher" --run-host "$bundled_host" --archive-install-certificate "$installed_host"
 refresh_system=false
 for certificate in "$install_dir"/certificates/*.pem; do
   [[ -f "$certificate" ]] || continue
@@ -44,6 +44,6 @@ if $refresh_system; then
 fi
 
 status 'Removing the browser native messaging registrations.'
-"$bundled_host" --remove-native-manifests "$installed_host"
+"$bundled_launcher" --run-host "$bundled_host" --remove-native-manifests "$installed_host"
 remove_host_files
 printf 'tcp-mqtt removed from Linux. Restart the browser.\n'

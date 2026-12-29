@@ -1,6 +1,7 @@
 import { browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
 
+import { nativeHostName } from '@/lib/native-host';
 import { readTrustedOrigins, webClientOrigin } from '@/lib/trusted-origins';
 import type { TrustedOriginUpdateResult } from '@/lib/trusted-origins';
 
@@ -44,7 +45,6 @@ export type MqttState =
   | { phase: 'connecting'; setupRequired?: 'localWss' }
   | ({ phase: 'connected' | 'disconnecting' } & MqttBridge);
 
-const nativeHostName = 'com.tcp_mqtt.host';
 const nativeTimeoutMs = 15_000;
 const localWssTimeoutMs = 135_000;
 const statusIntervalMs = 1_000;

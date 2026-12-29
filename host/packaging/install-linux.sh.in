@@ -60,5 +60,5 @@ if [[ -n "$go_certificates_dir" ]]; then
   sudo ln -sfn -- "$system_anchors/$anchor_name" "$go_certificates_dir/$anchor_name"
 fi
 status "Registering the native host at $manifest."
-"$installed_host" --install-native-manifest "$extension_id" "$manifest"
+register_host "$extension_id" "$manifest"
 printf 'tcp-mqtt installed for Linux. Restart the browser.\n'

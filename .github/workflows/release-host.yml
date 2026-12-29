@@ -30,8 +30,10 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@4b73464bb391d4059bd26b0524d20df3927bd417 # v6.3.0
         with:
-          go-version-file: host/go.mod
-          cache-dependency-path: host/go.sum
+          go-version-file: host/launcher/go.mod
+          cache-dependency-path: |
+            host/go.sum
+            host/launcher/go.sum
 
       - name: Build native hosts
         working-directory: host
@@ -47,6 +49,38 @@ jobs:
           GOOS=windows GOARCH=amd64 go build -mod=readonly -trimpath \
             -o "$host_dir/tcp-mqtt-host-windows-amd64.exe" .
 
+      - name: Attest the native host binaries
+        id: host_provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/tcp-mqtt-release/host/tcp-mqtt-host-*
+
+      - name: Build the native host launchers
+        working-directory: host/launcher
+        env:
+          CGO_ENABLED: '0'
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HOST_BUNDLE: ${{ steps.host_provenance.outputs.bundle-path }}
+        run: |
+          host_dir="$RUNNER_TEMP/tcp-mqtt-release/host"
+          release_commit=$(git rev-parse HEAD)
+          provenance=$(base64 -w 0 "$HOST_BUNDLE")
+          trusted_root=$(gh attestation trusted-root | base64 -w 0)
+          flags="-X main.expectedCommit=$release_commit -X main.expectedWorkflow=$GITHUB_WORKFLOW_REF"
+          flags="$flags -X main.provenanceBase64=$provenance -X main.trustedRootBase64=$trusted_root"
+
+          build_launcher() {
+            local os=$1 arch=$2 target=$3 digest
+            digest=$(sha256sum "$host_dir/tcp-mqtt-host-$target")
+            GOOS=$os GOARCH=$arch go build -mod=readonly -trimpath \
+              -ldflags "$flags -X main.expectedDigest=${digest%% *}" \
+              -o "$host_dir/tcp-mqtt-launcher-$target" .
+          }
+          build_launcher linux amd64 linux-amd64
+          build_launcher darwin arm64 macos-arm64
+          build_launcher windows amd64 windows-amd64.exe
+
       - name: Set up Node.js
         uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
         with:
@@ -54,13 +88,7 @@ jobs:
           check-latest: true
           cache: npm
 
-      - name: Build the Chrome extension
-        run: |
-          npm ci
-          npm run build
-          install -m 644 -t "$RUNNER_TEMP/tcp-mqtt-release" extension/.output/*-chrome.zip
-
-      - name: Package hosts and calculate release checksums
+      - name: Package the native hosts and installers
         run: |
           release_dir="$RUNNER_TEMP/tcp-mqtt-release"
           mkdir -p "$release_dir/scripts"
@@ -72,25 +100,46 @@ jobs:
           cd "$release_dir"
 
           tar -czf tcp-mqtt-host-linux-amd64.tar.gz \
-            host/tcp-mqtt-host-linux-amd64 scripts/host-unix.sh \
+            host/tcp-mqtt-host-linux-amd64 host/tcp-mqtt-launcher-linux-amd64 scripts/host-unix.sh \
             scripts/install-linux.sh scripts/uninstall-linux.sh
           tar -czf tcp-mqtt-host-macos-arm64.tar.gz \
-            host/tcp-mqtt-host-macos-arm64 scripts/host-unix.sh \
+            host/tcp-mqtt-host-macos-arm64 host/tcp-mqtt-launcher-macos-arm64 scripts/host-unix.sh \
             scripts/install-macos.sh scripts/uninstall-macos.sh
           zip -q tcp-mqtt-host-windows-amd64.zip \
-            host/tcp-mqtt-host-windows-amd64.exe \
+            host/tcp-mqtt-host-windows-amd64.exe host/tcp-mqtt-launcher-windows-amd64.exe \
             scripts/install-windows.ps1 scripts/uninstall-windows.ps1
 
           tag=$(jq -rn --arg tag "$GITHUB_REF_NAME" '$tag | @uri')
           release_url="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag"
           for path in scripts/install-* scripts/uninstall-*; do
             script=${path##*/}
+            case "$script" in
+              *-linux.sh) archive=tcp-mqtt-host-linux-amd64.tar.gz ;;
+              *-macos.sh) archive=tcp-mqtt-host-macos-arm64.tar.gz ;;
+              *-windows.ps1) archive=tcp-mqtt-host-windows-amd64.zip ;;
+            esac
+            digest=$(sha256sum "$archive")
             sed -e "s|@RELEASE_DOWNLOAD_URL@|$release_url|g" \
               -e "s|@HOST_SCRIPT@|$script|g" \
+              -e "s|@ARCHIVE_SHA256@|${digest%% *}|g" \
               "$GITHUB_WORKSPACE/host/packaging/download.${script##*.}.in" > "$script"
           done
 
-          sha256sum host/* scripts/* *.sh *.ps1 *.tar.gz *.zip > SHA256SUMS
+      - name: Build the Chrome extension with installer checksums
+        run: |
+          release_dir="$RUNNER_TEMP/tcp-mqtt-release"
+          script_hashes=$(cd "$release_dir" && sha256sum -- *.sh *.ps1 | \
+            jq -Rnc '[inputs | capture("^(?<value>[a-f0-9]{64})  (?<key>.+)$")] | from_entries')
+          jq -n --arg tag "$GITHUB_REF_NAME" --arg commit "$(git rev-parse HEAD)" --argjson scripts "$script_hashes" \
+            '{tag: $tag, commit: $commit, scripts: $scripts}' > "$release_dir/native-host-installers.json"
+          npm ci
+          WXT_NATIVE_HOST_RELEASE_TAG="$GITHUB_REF_NAME" \
+            WXT_NATIVE_HOST_SCRIPT_HASHES="$script_hashes" npm run build
+          install -m 644 -t "$release_dir" extension/.output/*-chrome.zip
+
+      - name: Calculate release checksums
+        working-directory: ${{ runner.temp }}/tcp-mqtt-release
+        run: sha256sum host/* scripts/* *.sh *.ps1 *.tar.gz *.zip native-host-installers.json > SHA256SUMS
 
       - name: Generate signed build provenance
         id: provenance
@@ -107,7 +156,7 @@ jobs:
           release_dir="$RUNNER_TEMP/tcp-mqtt-release"
           cp "$BUNDLE_PATH" "$release_dir/tcp-mqtt-host-provenance.jsonl"
           cd "$release_dir"
-          assets=( *.tar.gz *.zip *.sh *.ps1 SHA256SUMS tcp-mqtt-host-provenance.jsonl )
+          assets=( *.tar.gz *.zip *.sh *.ps1 SHA256SUMS native-host-installers.json tcp-mqtt-host-provenance.jsonl )
 
           if is_draft=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq '.isDraft'); then
             if [[ "$is_draft" != true ]]; then

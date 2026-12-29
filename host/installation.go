@@ -12,9 +12,10 @@ import (
 )
 
 const (
-	nativeHostName  = "com.tcp_mqtt.host"
-	nativeHostFile  = nativeHostName + ".json"
-	localWSSKeyFile = "localhost-tls.pem"
+	nativeHostName       = "com.tcp_mqtt.verified_host"
+	legacyNativeHostName = "com.tcp_mqtt.host"
+	devNativeHostName    = "com.tcp_mqtt.dev_host"
+	localWSSKeyFile      = "localhost-tls.pem"
 )
 
 var extensionIDPattern = regexp.MustCompile(`^[a-p]{32}$`)
@@ -50,10 +51,17 @@ func runInstallCommand(args []string) (bool, error) {
 		path := filepath.Join(filepath.Dir(args[1]), localWSSKeyFile)
 		return true, archiveInstalledCertificate(path)
 	case "--install-native-manifest":
-		if len(args) != 3 {
-			return true, errors.New("usage: --install-native-manifest <extension-id> <manifest-path>")
+		if len(args) == 4 {
+			return true, installNativeManifest(args[1], args[2], args[3])
 		}
-		return true, installNativeManifest(args[1], args[2])
+		if len(args) != 3 {
+			return true, errors.New("usage: --install-native-manifest <extension-id> <manifest-path> [launcher-path]")
+		}
+		executable, err := os.Executable()
+		if err != nil {
+			return true, err
+		}
+		return true, installNativeManifest(args[1], args[2], executable)
 	case "--remove-native-manifests":
 		if len(args) < 2 {
 			return true, errors.New("usage: --remove-native-manifests <installed-host> [manifest-path ...]")
@@ -90,7 +98,7 @@ func archiveInstalledCertificate(path string) error {
 	return fmt.Errorf("no localhost certificate found in %s", path)
 }
 
-func installNativeManifest(extensionID, path string) error {
+func installNativeManifest(extensionID, path, executable string) error {
 	if !extensionIDPattern.MatchString(extensionID) {
 		return errors.New("the Chrome extension ID must contain 32 letters from a to p")
 	}
@@ -98,15 +106,20 @@ func installNativeManifest(extensionID, path string) error {
 	if err != nil {
 		return err
 	}
-	if filepath.Base(path) != nativeHostFile {
-		return fmt.Errorf("expected a manifest named %s", nativeHostFile)
-	}
-	executable, err := os.Executable()
+	name, err := nativeManifestName(path)
 	if err != nil {
 		return err
 	}
+	executable, err = filepath.Abs(executable)
+	if err != nil {
+		return err
+	}
+	launcherName := filepath.Base(executable)
+	if name == nativeHostName && launcherName != "tcp-mqtt-launcher" && launcherName != "tcp-mqtt-launcher.exe" {
+		return errors.New("the verified native host must be registered with the release launcher")
+	}
 	manifest, err := json.MarshalIndent(nativeManifest{
-		Name:           nativeHostName,
+		Name:           name,
 		Description:    "tcp-mqtt native host",
 		Path:           executable,
 		Type:           "stdio",
@@ -154,8 +167,12 @@ func removeNativeManifests(executable string, additionalPaths []string) error {
 }
 
 func removeNativeManifest(executable, path string) error {
-	if !filepath.IsAbs(path) || filepath.Base(path) != nativeHostFile {
+	if !filepath.IsAbs(path) {
 		return fmt.Errorf("invalid native manifest path: %q", path)
+	}
+	name, err := nativeManifestName(path)
+	if err != nil {
+		return err
 	}
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -168,10 +185,38 @@ func removeNativeManifest(executable, path string) error {
 	if err := json.Unmarshal(data, &manifest); err != nil {
 		return fmt.Errorf("read native manifest %s: %w", path, err)
 	}
-	if manifest.Name != nativeHostName || filepath.Clean(manifest.Path) != filepath.Clean(executable) {
+	if manifest.Name != name || !matchesInstalledHost(manifest.Path, executable) {
 		return nil
 	}
 	return removeIfPresent(path)
+}
+
+func matchesInstalledHost(registered, executable string) bool {
+	registered = filepath.Clean(registered)
+	if registered == filepath.Clean(executable) {
+		return true
+	}
+	switch filepath.Base(executable) {
+	case "tcp-mqtt-launcher":
+		return registered == filepath.Join(filepath.Dir(executable), "tcp-mqtt-host")
+	case "tcp-mqtt-launcher.exe":
+		return registered == filepath.Join(filepath.Dir(executable), "tcp-mqtt-host.exe")
+	default:
+		return false
+	}
+}
+
+func nativeManifestName(path string) (string, error) {
+	switch filepath.Base(path) {
+	case nativeHostName + ".json":
+		return nativeHostName, nil
+	case legacyNativeHostName + ".json":
+		return legacyNativeHostName, nil
+	case devNativeHostName + ".json":
+		return devNativeHostName, nil
+	default:
+		return "", fmt.Errorf("invalid native manifest path: %q", path)
+	}
 }
 
 func removeIfPresent(path string) error {

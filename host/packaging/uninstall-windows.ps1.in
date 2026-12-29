@@ -3,16 +3,17 @@
 
 $ErrorActionPreference = 'Stop'
 $bundledHost = Join-Path $PSScriptRoot '..\host\tcp-mqtt-host-windows-amd64.exe'
+$bundledLauncher = Join-Path $PSScriptRoot '..\host\tcp-mqtt-launcher-windows-amd64.exe'
 $installDir = Join-Path $env:LOCALAPPDATA 'tcp-mqtt'
-$installedHost = Join-Path $installDir 'tcp-mqtt-host.exe'
-$manifest = Join-Path $installDir 'com.tcp_mqtt.host.json'
+$installedHost = Join-Path $installDir 'tcp-mqtt-launcher.exe'
+$legacyHost = Join-Path $installDir 'tcp-mqtt-host.exe'
 $certificateDir = Join-Path $installDir 'certificates'
 
 if (-not (Test-Path -LiteralPath $bundledHost -PathType Leaf)) {
     throw "Host binary missing: $bundledHost"
 }
 Write-Host '[tcp-mqtt] Finding the installed localhost TLS certificates.'
-& $bundledHost --archive-install-certificate $installedHost
+& $bundledLauncher --run-host $bundledHost --archive-install-certificate $installedHost
 if ($LASTEXITCODE -ne 0) {
     throw 'Could not read the localhost certificate.'
 }
@@ -41,19 +42,25 @@ foreach ($file in $certificates) {
 }
 
 Write-Host '[tcp-mqtt] Removing the browser native messaging registrations.'
-foreach ($browserKey in 'Google\Chrome', 'Chromium') {
-    $key = "HKCU:\Software\$browserKey\NativeMessagingHosts\com.tcp_mqtt.host"
-    if ((Test-Path -LiteralPath $key) -and (Get-Item -LiteralPath $key).GetValue('') -eq $manifest) {
-        Remove-Item -LiteralPath $key
+$manifests = foreach ($hostName in 'com.tcp_mqtt.verified_host', 'com.tcp_mqtt.host') {
+    $manifest = Join-Path $installDir "$hostName.json"
+    foreach ($browserKey in 'Google\Chrome', 'Chromium') {
+        $key = "HKCU:\Software\$browserKey\NativeMessagingHosts\$hostName"
+        if ((Test-Path -LiteralPath $key) -and (Get-Item -LiteralPath $key).GetValue('') -eq $manifest) {
+            Remove-Item -LiteralPath $key
+        }
     }
+    $manifest
 }
-& $bundledHost --remove-native-manifests $installedHost $manifest
+& $bundledLauncher --run-host $bundledHost --remove-native-manifests $installedHost @manifests
 if ($LASTEXITCODE -ne 0) {
     throw 'Could not remove the native messaging manifest.'
 }
 
 Write-Host "[tcp-mqtt] Removing native host files from $installDir."
-foreach ($path in @($installedHost, (Join-Path $installDir 'localhost-tls.pem')) + $certificates.FullName) {
+Get-ChildItem -LiteralPath $installDir -Filter 'tcp-mqtt-payload-*.exe' -File -ErrorAction SilentlyContinue |
+    Remove-Item -Force
+foreach ($path in @($installedHost, $legacyHost, (Join-Path $installDir 'localhost-tls.pem')) + $certificates.FullName) {
     if ($path -and (Test-Path -LiteralPath $path -PathType Leaf)) {
         Remove-Item -LiteralPath $path
     }

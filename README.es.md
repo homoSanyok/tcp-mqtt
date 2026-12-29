@@ -101,7 +101,7 @@ En el panel de la extensión, selecciona tu sistema operativo y copia el comando
 
 Las capturas muestran las indicaciones anteriores. Puedes iniciar el puente justo después de instalar el host y desinstalarlo con Chrome abierto.
 
-Para la instalación manual, necesitas el ID de la extensión que aparece en `chrome://extensions`. Descarga y extrae el archivo de la versión para tu plataforma y ejecuta los comandos desde la carpeta extraída.
+Para la instalación manual, necesitas el ID de la extensión que aparece en `chrome://extensions`. Descarga el archivo para tu plataforma y `SHA256SUMS` de la misma [versión en GitHub](https://github.com/homoSanyok/tcp-mqtt/releases/latest). Antes de extraerlo, compara su SHA‑256 con la entrada correspondiente. Usa `shasum -a 256 <archivo>` en macOS, `sha256sum <archivo>` en Linux o `Get-FileHash -Algorithm SHA256 <archivo>` en PowerShell. Si coinciden, extrae el archivo y ejecuta los comandos desde la carpeta extraída.
 
 El instalador registra el host en el navegador y configura la confianza en el certificado WSS local.
 

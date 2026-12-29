@@ -101,7 +101,7 @@ In the extension popup, select your operating system and copy the command to ins
 
 The screenshots show the previous instructions. You can start the bridge immediately after installation and uninstall the host while Chrome is open.
 
-For manual installation, get the extension ID from `chrome://extensions`. Download and extract the release archive for your platform, then run the commands from the extracted directory.
+For manual installation, get the extension ID from `chrome://extensions`. Download the archive for your platform and `SHA256SUMS` from the same [GitHub release](https://github.com/homoSanyok/tcp-mqtt/releases/latest). Before extracting the archive, compare its SHA‑256 with the matching entry. Use `shasum -a 256 <archive>` on macOS, `sha256sum <archive>` on Linux, or `Get-FileHash -Algorithm SHA256 <archive>` in PowerShell. If the hashes match, extract the archive and run the commands from the extracted directory.
 
 The installer registers the host with the browser and configures trust for the local WSS certificate.
 
