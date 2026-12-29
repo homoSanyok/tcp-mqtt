@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"net"
@@ -15,6 +17,7 @@ import (
 const (
 	connectTimeout          = 10 * time.Second
 	defaultBrokerPort       = "1883"
+	defaultTLSBrokerPort    = "8883"
 	maxTopicSize            = 65535
 	mqttVersion311          = 4
 	mqttQoS                 = 1
@@ -27,6 +30,12 @@ type mqttConfig struct {
 	ClientID string `json:"clientId"`
 	Username string `json:"username"`
 	Password string `json:"password"`
+	BrokerCA []byte `json:"brokerCA"`
+}
+
+type mqttBroker struct {
+	address   string
+	tlsConfig *tls.Config
 }
 
 type mqttSession struct {
@@ -52,25 +61,42 @@ func (s *mqttSession) connect(cfg mqttConfig, tlsConfig *webSocketTLSConfig, bri
 		}
 	}
 
-	broker, err := url.Parse(cfg.Broker)
-	if err != nil || broker.Scheme != "tcp" || broker.Hostname() == "" ||
-		broker.User != nil || broker.Path != "" || broker.ForceQuery ||
-		broker.RawQuery != "" || broker.Fragment != "" {
-		return errors.New("broker must be a tcp://host[:port] address")
+	brokerURL, err := url.Parse(cfg.Broker)
+	if err != nil || (brokerURL.Scheme != "tcp" && brokerURL.Scheme != "tls") || brokerURL.Hostname() == "" ||
+		brokerURL.User != nil || brokerURL.Path != "" || brokerURL.ForceQuery ||
+		brokerURL.RawQuery != "" || brokerURL.Fragment != "" {
+		return errors.New("broker must be a tcp://host[:port] or tls://host[:port] address")
 	}
-	if broker.Port() == "" {
-		broker.Host = net.JoinHostPort(broker.Hostname(), defaultBrokerPort)
+	host := brokerURL.Hostname()
+	port := brokerURL.Port()
+	var brokerTLS *tls.Config
+	if brokerURL.Scheme == "tls" {
+		brokerTLS, err = newBrokerTLSConfig(host, cfg.BrokerCA)
+		if err != nil {
+			return err
+		}
+		if port == "" {
+			port = defaultTLSBrokerPort
+		}
+	} else if cfg.BrokerCA != nil {
+		return errors.New("a broker certificate requires TLS")
 	}
+	if port == "" {
+		port = defaultBrokerPort
+	}
+	brokerURL.Host = net.JoinHostPort(host, port)
+	broker := mqttBroker{address: brokerURL.Host, tlsConfig: brokerTLS}
+	cfg.BrokerCA = nil
 	s.disconnect()
 	if bridgeOnly {
 		// The web client sends the MQTT CONNECT after the bridge starts.
-		// Check the broker's TCP address before reporting the bridge as ready.
-		if err := probeBroker(context.Background(), broker.Host); err != nil {
+		// Verify the transport before reporting the bridge as ready.
+		if err := broker.probe(context.Background()); err != nil {
 			return fmt.Errorf("connect to MQTT broker: %w", err)
 		}
 	}
 
-	socket, err := startWebSocket(broker.Host, tlsConfig, bridgeOnly, cfg, origins, s.reportBrokerFailure)
+	socket, err := startWebSocket(broker, tlsConfig, bridgeOnly, cfg, origins, s.reportBrokerFailure)
 	if err != nil {
 		return err
 	}
@@ -79,7 +105,10 @@ func (s *mqttSession) connect(cfg mqttConfig, tlsConfig *webSocketTLSConfig, bri
 		return nil
 	}
 
-	opts := mqttOptions(broker, cfg)
+	opts := mqttOptions(brokerURL, cfg)
+	if brokerTLS != nil {
+		opts.SetTLSConfig(brokerTLS)
+	}
 	opts.SetDefaultPublishHandler(socket.forward)
 	opts.SetConnectionLostHandler(func(_ mqtt.Client, err error) {
 		socket.failBroker(err)
@@ -101,9 +130,44 @@ func (s *mqttSession) connect(cfg mqttConfig, tlsConfig *webSocketTLSConfig, bri
 	return nil
 }
 
-func probeBroker(ctx context.Context, address string) error {
-	dialer := net.Dialer{Timeout: connectTimeout}
-	conn, err := dialer.DialContext(ctx, "tcp", address)
+func newBrokerTLSConfig(host string, certificateData []byte) (*tls.Config, error) {
+	config := &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}
+	if certificateData == nil {
+		return config, nil
+	}
+	config.RootCAs = x509.NewCertPool()
+	if !config.RootCAs.AppendCertsFromPEM(certificateData) {
+		certificate, err := x509.ParseCertificate(certificateData)
+		if err != nil {
+			return nil, errors.New("choose a valid X.509 broker certificate in PEM or DER format")
+		}
+		config.RootCAs.AddCert(certificate)
+	}
+	return config, nil
+}
+
+func (b mqttBroker) dial(ctx context.Context) (net.Conn, error) {
+	dialer := &net.Dialer{Timeout: connectTimeout}
+	if b.tlsConfig == nil {
+		return dialer.DialContext(ctx, "tcp", b.address)
+	}
+	secureDialer := tls.Dialer{NetDialer: dialer, Config: b.tlsConfig}
+	conn, err := secureDialer.DialContext(ctx, "tcp", b.address)
+	if err == nil {
+		return conn, nil
+	}
+	var unknownAuthority x509.UnknownAuthorityError
+	if errors.As(err, &unknownAuthority) {
+		if b.tlsConfig.RootCAs == nil {
+			return nil, errors.New("the system does not trust the broker certificate. Choose the broker's CA certificate in Connection settings")
+		}
+		return nil, errors.New("the selected certificate could not verify the broker's certificate chain")
+	}
+	return nil, fmt.Errorf("TLS connection failed: %w", err)
+}
+
+func (b mqttBroker) probe(ctx context.Context) error {
+	conn, err := b.dial(ctx)
 	if err != nil {
 		return err
 	}

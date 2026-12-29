@@ -99,8 +99,7 @@ func (s *webSocketSession) serveMQTT(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	dialer := net.Dialer{Timeout: connectTimeout}
-	broker, err := dialer.DialContext(r.Context(), "tcp", s.broker)
+	broker, err := s.broker.dial(r.Context())
 	if err != nil {
 		http.Error(w, "MQTT broker unavailable", http.StatusBadGateway)
 		if r.Context().Err() == nil {
@@ -135,10 +134,10 @@ func (s *webSocketSession) serveMQTT(w http.ResponseWriter, r *http.Request) {
 
 func (s *webSocketSession) failBroker(err error) {
 	if errors.Is(err, io.EOF) {
-		s.closeWithBrokerError(fmt.Sprintf("The MQTT broker at %s closed the connection.", s.broker))
+		s.closeWithBrokerError(fmt.Sprintf("The MQTT broker at %s closed the connection.", s.broker.address))
 		return
 	}
-	s.closeWithBrokerError(fmt.Sprintf("MQTT connection to %s failed: %v", s.broker, err))
+	s.closeWithBrokerError(fmt.Sprintf("MQTT connection to %s failed: %v", s.broker.address, err))
 }
 
 func (s *webSocketSession) mqttStatus() ([]string, string) {

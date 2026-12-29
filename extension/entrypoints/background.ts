@@ -7,6 +7,7 @@ import type { TrustedOriginUpdateResult } from '@/lib/trusted-origins';
 
 interface MqttSettings {
   broker: string;
+  brokerCA?: string;
   clientId: string;
   username?: string;
 }
@@ -71,6 +72,7 @@ interface NativeReply {
   mqttOverWs?: boolean;
   bridgeCredentials?: boolean;
   originAllowlist?: boolean;
+  brokerTLS?: boolean;
   mqttVersions?: string[];
   brokerError?: string;
   traffic?: NativeTraffic;
@@ -107,6 +109,7 @@ function isNativeReply(reply: unknown): reply is NativeReply {
     (!('mqttOverWs' in reply) || typeof reply.mqttOverWs === 'boolean') &&
     (!('bridgeCredentials' in reply) || typeof reply.bridgeCredentials === 'boolean') &&
     (!('originAllowlist' in reply) || typeof reply.originAllowlist === 'boolean') &&
+    (!('brokerTLS' in reply) || typeof reply.brokerTLS === 'boolean') &&
     (!('brokerError' in reply) || typeof reply.brokerError === 'string') &&
     (!('mqttVersions' in reply) || (Array.isArray(reply.mqttVersions) &&
       reply.mqttVersions.every((version: unknown) => typeof version === 'string'))) &&
@@ -172,11 +175,7 @@ export default defineBackground(() => {
 
   function handleError(reply: NativeReply): void {
     if (reply.errorCode === 'local_wss_setup_required') {
-      if (state.phase === 'connecting' && state.setupRequired === 'localWss') {
-        finish('Переустановите Go-хост из текущей версии проекта.', 'nativeHost');
-      } else {
-        finish('Для запуска моста нужно разрешить локальный WSS.', 'localWss');
-      }
+      finish(reply.error ?? 'Trust the local WSS certificate to start the bridge.', 'localWss');
       return;
     }
     if (reply.errorCode === 'local_wss_setup_failed') {
@@ -228,7 +227,8 @@ export default defineBackground(() => {
       case 'hello': {
         const command = startRequest;
         startRequest = undefined;
-        if (reply.originAllowlist !== true || !command) {
+        if (reply.originAllowlist !== true || !command ||
+          (command.connection.broker.startsWith('tls://') && reply.brokerTLS !== true)) {
           finish('Переустановите Go-хост из текущей версии проекта.', 'nativeHost');
           return;
         }

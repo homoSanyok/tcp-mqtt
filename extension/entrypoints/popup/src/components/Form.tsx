@@ -1,3 +1,4 @@
+import { Switch } from '@base-ui/react/switch';
 import { LoaderCircleIcon } from 'lucide-react';
 import { useContext, useRef } from 'react';
 import type { FormEvent, ReactNode } from 'react';
@@ -27,6 +28,7 @@ export function Form({ context, id }: FormProps): ReactNode {
   const { form, setForm, setupRequired, loading, busy, requestConnect } = popup;
   const trustRequired = setupRequired === 'localWss';
   const authorizing = trustRequired && busy;
+  const brokerPort = form.useTLS ? '8883' : '1883';
 
   function updateField(field: 'url' | 'clientId' | 'login' | 'password', value: string): void {
     setForm({ ...form, [field]: field === 'url' ? value : value || null });
@@ -67,7 +69,7 @@ export function Form({ context, id }: FormProps): ReactNode {
               <div className="flex items-center gap-1">
                 <Label htmlFor="broker">Broker address</Label>
                 <Help label="How to enter the broker address">
-                  Enter the broker hostname, IPv4 address, or IPv6 address. The default port is 1883. To use a different port, enter it as in broker.example.com:1884 or [2001:db8::1]:1884.
+                  Enter the broker hostname, IPv4 address, or IPv6 address. The default port is {brokerPort}. To specify a port, use broker.example.com:{brokerPort} or [2001:db8::1]:{brokerPort}.
                 </Help>
               </div>
               <Input
@@ -77,7 +79,7 @@ export function Form({ context, id }: FormProps): ReactNode {
                 autoCapitalize="none"
                 spellCheck={false}
                 required
-                placeholder="broker.example.com:1883"
+                placeholder={`broker.example.com:${brokerPort}`}
                 onChange={(event) => updateField('url', event.currentTarget.value)}
               />
             </Field>
@@ -93,6 +95,49 @@ export function Form({ context, id }: FormProps): ReactNode {
                 onChange={(event) => updateField('clientId', event.currentTarget.value)}
               />
             </Field>
+            <div className="flex items-center justify-between gap-2">
+              <label id="broker-tls-label" htmlFor="broker-tls" className="text-general">Use TLS</label>
+              <Switch.Root
+                id="broker-tls"
+                aria-labelledby="broker-tls-label"
+                checked={form.useTLS}
+                disabled={loading || busy}
+                onCheckedChange={(useTLS) => setForm({ ...form, useTLS })}
+                className="group inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border border-input bg-input p-0.5 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 data-checked:bg-primary data-disabled:cursor-not-allowed data-disabled:opacity-50"
+              >
+                <Switch.Thumb className="size-3.5 rounded-full bg-background transition-transform group-data-checked:translate-x-4" />
+              </Switch.Root>
+            </div>
+            {form.useTLS && (
+              <Field>
+                {form.brokerCA ? (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="min-w-0 wrap-anywhere">{form.brokerCA.name}</span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      aria-label="Remove broker certificate"
+                      onClick={() => setForm({ ...form, brokerCA: undefined })}
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                ) : (
+                  <Input
+                    id="broker-ca"
+                    type="file"
+                    accept=".pem,.crt,.cer,.der"
+                    aria-label="Broker certificate (optional)"
+                    aria-describedby="broker-ca-description"
+                    onChange={(event) => setForm({ ...form, brokerCA: event.currentTarget.files?.[0] })}
+                  />
+                )}
+                <p id="broker-ca-description" className="text-label text-muted-foreground">
+                  PEM or DER. Leave this empty to use system trust.
+                </p>
+              </Field>
+            )}
             <div className="grid grid-cols-2 gap-3">
               <Field>
                 <Label htmlFor="username">Username</Label>

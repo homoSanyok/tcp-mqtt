@@ -34,7 +34,7 @@ type webSocketSession struct {
 	url                 string
 	secureURL           string
 	token               string
-	broker              string
+	broker              mqttBroker
 	connectConfig       mqttConfig
 	allowedOrigins      originAllowlist
 	traffic             mqttTraffic
@@ -115,7 +115,7 @@ func (origins originAllowlist) allows(r *http.Request) bool {
 	return err == nil && site.Host == net.JoinHostPort(host, strconv.FormatUint(port, 10))
 }
 
-func startWebSocket(broker string, config *webSocketTLSConfig, bridgeOnly bool, connection mqttConfig, origins originAllowlist, reportBrokerFailure func(string)) (*webSocketSession, error) {
+func startWebSocket(broker mqttBroker, config *webSocketTLSConfig, bridgeOnly bool, connection mqttConfig, origins originAllowlist, reportBrokerFailure func(string)) (*webSocketSession, error) {
 	tlsConfig, secureHost, err := loadWebSocketTLS(config)
 	if err != nil {
 		return nil, err
@@ -124,7 +124,7 @@ func startWebSocket(broker string, config *webSocketTLSConfig, bridgeOnly bool, 
 	if bridgeOnly && tlsConfig == nil {
 		return nil, errors.New("the local WebSocket listener requires TLS")
 	}
-	listener, err := listenForWebSocket(broker, bridgeOnly)
+	listener, err := listenForWebSocket(broker.address, bridgeOnly)
 	if err != nil {
 		return nil, fmt.Errorf("listen for WebSocket connections: %w", err)
 	}
@@ -182,7 +182,7 @@ func (s *webSocketSession) monitorIdleBroker(ctx context.Context) {
 			if !idle {
 				continue
 			}
-			if err := probeBroker(ctx, s.broker); err != nil {
+			if err := s.broker.probe(ctx); err != nil {
 				if ctx.Err() == nil {
 					s.failBroker(err)
 				}

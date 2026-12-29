@@ -77,7 +77,9 @@ export function Status({ context, formId }: StatusProps): ReactNode {
               busy={busy}
               failed={Boolean(connectionError)}
             />
-            {connectionError && <Help label="Connection error details" isError>{connectionError.message}</Help>}
+            {connectionError && (
+              <Help label="Connection error details" isError>{connectionError.message}</Help>
+            )}
           </div>
         </div>
         <CardAction className="row-span-1 self-center">

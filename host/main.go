@@ -32,6 +32,7 @@ type response struct {
 	MQTTOverWS        bool                 `json:"mqttOverWs,omitempty"`
 	BridgeCredentials bool                 `json:"bridgeCredentials,omitempty"`
 	OriginAllowlist   bool                 `json:"originAllowlist,omitempty"`
+	BrokerTLS         bool                 `json:"brokerTLS,omitempty"`
 	MQTTVersions      []string             `json:"mqttVersions,omitempty"`
 	Traffic           *mqttTrafficSnapshot `json:"traffic,omitempty"`
 	Messages          *[]mqttMessage       `json:"messages,omitempty"`
@@ -86,7 +87,7 @@ func handleRequest(session *mqttSession, body []byte) response {
 
 	switch req.Type {
 	case "hello":
-		return response{ID: req.ID, OK: true, OriginAllowlist: true}
+		return response{ID: req.ID, OK: true, OriginAllowlist: true, BrokerTLS: true}
 	case "connect", "startBridge":
 		origins, err := newOriginAllowlist(req.AllowedOrigins)
 		if err != nil {

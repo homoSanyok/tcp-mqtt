@@ -31,24 +31,47 @@ const disconnectedStatus: ConnectStatus = {
 type PopupPort = ReturnType<typeof browser.runtime.connect>;
 type StartCommand = Extract<MqttCommand, { type: 'startBridge' }>;
 
-function brokerUrl(value: string): string {
-  const address = value.trim().replace(/^(tcp|mqtt):\/\//i, '');
+const maxBrokerCertificateSize = 256 * 1024;
+
+function brokerUrl(value: string, useTLS: boolean): string {
+  const input = value.trim();
+  if (!useTLS && /^(tls|mqtts|ssl):\/\//i.test(input)) {
+    throw new Error('Enable TLS to use a secure broker address.');
+  }
+  const address = input.replace(/^(tcp|mqtt|tls|mqtts|ssl):\/\//i, '');
+  const protocol = useTLS ? 'tls' : 'tcp';
   if (!/[\s/?#@\\]/.test(address)) {
     const unbracketedIpv6 = !address.startsWith('[') && address.split(':').length > 2;
     try {
-      const url = new URL(`tcp://${unbracketedIpv6 ? `[${address}]` : address}`);
+      const url = new URL(`${protocol}://${unbracketedIpv6 ? `[${address}]` : address}`);
       if (url.hostname && url.port !== '0') {
-        return `tcp://${url.host}`;
+        return `${protocol}://${url.host}`;
       }
     } catch {
       // Сообщение ниже подходит и для некорректного URL.
     }
   }
-  throw new Error('Enter a hostname or IP address and a valid port. For example, broker.example.com:1883.');
+  const port = useTLS ? '8883' : '1883';
+  throw new Error(`Enter a hostname or IP address and a valid port, for example broker.example.com:${port}.`);
+}
+
+async function readBrokerCertificate(file: File): Promise<string> {
+  if (file.size === 0) {
+    throw new Error('The broker certificate file is empty. Choose a PEM or DER certificate.');
+  }
+  if (file.size > maxBrokerCertificateSize) {
+    throw new Error('Choose a broker certificate file of 256 KiB or less.');
+  }
+  try {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    return btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''));
+  } catch {
+    throw new Error('Could not read the broker certificate. Choose the file again.');
+  }
 }
 
 function startCommand(form: BrokerForm, authorizeLocalWss: boolean): StartCommand {
-  const broker = brokerUrl(form.url);
+  const broker = brokerUrl(form.url, form.useTLS);
   if (form.password && !form.login) {
     throw new Error('Enter a username when using a broker password.');
   }
@@ -139,7 +162,7 @@ export function useConnect(
     };
   }, [openPort, reportError]);
 
-  function setConnect(connect: boolean): void {
+  async function setConnect(connect: boolean): Promise<void> {
     const authorizeLocalWss = status.error instanceof ConnectionSetupError && status.error.setup === 'localWss';
     let command: MqttCommand;
     try {
@@ -151,8 +174,21 @@ export function useConnect(
     }
 
     try {
-      openPort().postMessage(command);
+      const port = openPort();
       onPhaseChange(connect ? 'connecting' : 'disconnecting');
+      if (command.type === 'startBridge' && form.useTLS && form.brokerCA) {
+        try {
+          command.connection.brokerCA = await readBrokerCertificate(form.brokerCA);
+        } catch (error) {
+          if (portRef.current === port) {
+            reportError(error instanceof Error ? error : new Error('Could not read the broker certificate.'));
+          }
+          return;
+        }
+      }
+      if (portRef.current === port) {
+        port.postMessage(command);
+      }
     } catch (error) {
       const port = portRef.current;
       portRef.current = null;
@@ -161,5 +197,5 @@ export function useConnect(
     }
   }
 
-  return [status, setConnect];
+  return [status, (connect) => void setConnect(connect)];
 }
