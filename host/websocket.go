@@ -11,9 +11,11 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -34,6 +36,7 @@ type webSocketSession struct {
 	token               string
 	broker              string
 	connectConfig       mqttConfig
+	allowedOrigins      originAllowlist
 	traffic             mqttTraffic
 	messages            mqttMessageLog
 	reportBrokerFailure func(string)
@@ -66,7 +69,53 @@ type webSocketEvent struct {
 	Payload string `json:"payload"`
 }
 
-func startWebSocket(broker string, config *webSocketTLSConfig, bridgeOnly bool, connection mqttConfig, reportBrokerFailure func(string)) (*webSocketSession, error) {
+type originAllowlist map[string]struct{}
+
+func newOriginAllowlist(origins []string) (originAllowlist, error) {
+	allowed := make(originAllowlist, len(origins))
+	for _, origin := range origins {
+		if parseWebOrigin(origin) == nil {
+			return nil, fmt.Errorf("invalid allowed WebSocket origin %q", origin)
+		}
+		allowed[origin] = struct{}{}
+	}
+	return allowed, nil
+}
+
+func parseWebOrigin(origin string) *url.URL {
+	site, err := url.Parse(origin)
+	if err != nil || (site.Scheme != "http" && site.Scheme != "https") ||
+		site.Hostname() == "" || strings.ContainsAny(site.Host, "*,") || origin != site.Scheme+"://"+site.Host {
+		return nil
+	}
+	return site
+}
+
+func (origins originAllowlist) allows(r *http.Request) bool {
+	values := r.Header.Values("Origin")
+	if len(values) != 1 {
+		return false
+	}
+	origin := values[0]
+	if _, allowed := origins[origin]; allowed {
+		return true
+	}
+	site := parseWebOrigin(origin)
+	if site == nil {
+		return false
+	}
+	host := site.Hostname()
+	if host != "localhost" && host != "127.0.0.1" {
+		return false
+	}
+	if site.Host == host {
+		return true
+	}
+	port, err := strconv.ParseUint(site.Port(), 10, 16)
+	return err == nil && site.Host == net.JoinHostPort(host, strconv.FormatUint(port, 10))
+}
+
+func startWebSocket(broker string, config *webSocketTLSConfig, bridgeOnly bool, connection mqttConfig, origins originAllowlist, reportBrokerFailure func(string)) (*webSocketSession, error) {
 	tlsConfig, secureHost, err := loadWebSocketTLS(config)
 	if err != nil {
 		return nil, err
@@ -82,6 +131,7 @@ func startWebSocket(broker string, config *webSocketTLSConfig, bridgeOnly bool, 
 
 	session := &webSocketSession{
 		broker:              broker,
+		allowedOrigins:      origins,
 		ready:               bridgeOnly,
 		tunnels:             make(map[*mqttTunnel]struct{}),
 		reportBrokerFailure: reportBrokerFailure,
@@ -247,8 +297,7 @@ func (s *webSocketSession) accept(w http.ResponseWriter, r *http.Request) (*webS
 
 	upgrader := websocket.Upgrader{
 		HandshakeTimeout: webSocketTimeout,
-		// The per-session token has already authorized this request.
-		CheckOrigin: func(*http.Request) bool { return true },
+		CheckOrigin:      s.allowedOrigins.allows,
 	}
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {

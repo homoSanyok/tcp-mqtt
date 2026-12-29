@@ -67,6 +67,20 @@ El host está disponible para [macOS con Apple Silicon y Linux x86-64](#macos-ap
   <img src="./extension/public/connected.png" width="320" alt="El puente está conectado. El panel de tcp-mqtt muestra la dirección WSS local y los mensajes MQTT.">
 </p>
 
+### Sitios de confianza
+
+La extensión autoriza estos clientes MQTT web de forma predeterminada.
+
+| Cliente web | Origen de confianza |
+| --- | --- |
+| [MQTTX Web](https://mqttx.app/web-client/) | `https://mqttx.app` |
+| [HiveMQ WebSocket Client](https://www.hivemq.com/demos/websocket-client/) | `https://www.hivemq.com` |
+| [flespi MQTT Board](https://mqttboard.flespi.io/) | `https://mqttboard.flespi.io` |
+| [Eclipse Paho JavaScript Utility](https://eclipse.dev/paho/clients/js/utility/index.html) | `https://eclipse.dev` |
+| [mqtt-admin](https://hobbyquaker.github.io/mqtt-admin/) | `https://hobbyquaker.github.io` |
+
+La extensión lee la lista de [trusted-origins.json](./extension/public/trusted-origins.json). Detén el puente para añadir o eliminar tus propios sitios en la pestaña **Trusted sites**. Las páginas HTTP y HTTPS en `localhost` y `127.0.0.1` se autorizan automáticamente en cualquier puerto.
+
 ### Error de conexión
 
 <p align="center">
@@ -280,7 +294,7 @@ La orden `startBridge` indica la dirección TCP del broker e inicia el socket de
 Puedes indicar `clientId`, `username` y `password` en `connection`. Si indicas `clientId`, el host lo incluye en el paquete `CONNECT` saliente. Si indicas `username`, utiliza el nombre de usuario y la contraseña de `connection`. Cuando esos campos están vacíos, el host conserva los valores que envió el cliente. Una respuesta con `bridgeCredentials: true` indica que el host admite esa configuración.
 
 ```json
-{"id":"6","type":"startBridge","connection":{"broker":"tcp://broker.example.com:1883"}}
+{"id":"6","type":"startBridge","connection":{"broker":"tcp://broker.example.com:1883"},"allowedOrigins":["https://mqttx.app"]}
 {"id":"6","ok":true,"wssUrl":"wss://localhost:1883","mqttOverWs":true,"bridgeCredentials":true}
 ```
 
@@ -288,7 +302,7 @@ Puedes indicar `clientId`, `username` y `password` en `connection`. Si indicas `
 
 Un cliente MQTT estándar se conecta a `wssUrl` mediante el subprotocolo WebSocket `mqtt`. El puente reenvía los datos binarios de MQTT entre WebSocket y la conexión TCP con el broker. Cada cliente tiene su propia sesión MQTT con su ID de cliente, sus credenciales y su versión del protocolo.
 
-El socket de escucha acepta conexiones WebSocket en cualquier ruta de la URL, sin token.
+El socket de escucha de `startBridge` acepta conexiones WebSocket en cualquier ruta de la URL, sin token. Tanto `startBridge` como `connect` rechazan las solicitudes con un `Origin` ausente, `null` o sin autorización. Cada entrada de `allowedOrigins` indica un origen HTTP o HTTPS exacto con el esquema, el host y el puerto si difiere del predeterminado. Si la lista está vacía o se omite, se autorizan solo los orígenes locales de confianza automática. El host devuelve `originAllowlist: true` en la respuesta a `hello` cuando admite esta política.
 
 La orden `connect` también admite un cliente que envía órdenes JSON como texto por WebSocket sin usar el subprotocolo MQTT.
 
@@ -312,7 +326,7 @@ El panel envía `startBridge` y utiliza el valor de `wssUrl` de la respuesta.
 Los clientes de Native Messaging pueden proporcionar su propio certificado mediante `webSocketTLS`, con rutas absolutas a los archivos PEM en `certFile` y `keyFile`.
 
 ```json
-{"id":"6","type":"connect","connection":{"broker":"tcp://127.0.0.1:1883","clientId":"tcp-mqtt-demo"},"webSocketTLS":{"certFile":"/path/cert.pem","keyFile":"/path/key.pem"}}
+{"id":"6","type":"connect","connection":{"broker":"tcp://127.0.0.1:1883","clientId":"tcp-mqtt-demo"},"webSocketTLS":{"certFile":"/path/cert.pem","keyFile":"/path/key.pem"},"allowedOrigins":["https://mqttx.app"]}
 ```
 
 Con esta configuración, `connect` devuelve `wsUrl` y `wssUrl` en el mismo puerto. El host en Go distingue HTTP de TLS a partir de los primeros bytes de la conexión entrante. El cliente MQTT puede usar cualquiera de las dos direcciones.

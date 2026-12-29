@@ -9,15 +9,16 @@ import (
 )
 
 type request struct {
-	ID           string              `json:"id"`
-	Type         string              `json:"type"`
-	Connection   mqttConfig          `json:"connection"`
-	BridgeOnly   bool                `json:"bridgeOnly"`
-	LocalWSS     bool                `json:"localWss"`
-	AuthorizeWSS bool                `json:"authorizeLocalWss"`
-	WebSocketTLS *webSocketTLSConfig `json:"webSocketTLS"`
-	Topic        string              `json:"topic"`
-	Payload      string              `json:"payload"`
+	ID             string              `json:"id"`
+	Type           string              `json:"type"`
+	Connection     mqttConfig          `json:"connection"`
+	BridgeOnly     bool                `json:"bridgeOnly"`
+	LocalWSS       bool                `json:"localWss"`
+	AuthorizeWSS   bool                `json:"authorizeLocalWss"`
+	WebSocketTLS   *webSocketTLSConfig `json:"webSocketTLS"`
+	AllowedOrigins []string            `json:"allowedOrigins"`
+	Topic          string              `json:"topic"`
+	Payload        string              `json:"payload"`
 }
 
 type response struct {
@@ -30,6 +31,7 @@ type response struct {
 	Connected         *bool                `json:"connected,omitempty"`
 	MQTTOverWS        bool                 `json:"mqttOverWs,omitempty"`
 	BridgeCredentials bool                 `json:"bridgeCredentials,omitempty"`
+	OriginAllowlist   bool                 `json:"originAllowlist,omitempty"`
 	MQTTVersions      []string             `json:"mqttVersions,omitempty"`
 	Traffic           *mqttTrafficSnapshot `json:"traffic,omitempty"`
 	Messages          *[]mqttMessage       `json:"messages,omitempty"`
@@ -84,11 +86,15 @@ func handleRequest(session *mqttSession, body []byte) response {
 
 	switch req.Type {
 	case "hello":
+		return response{ID: req.ID, OK: true, OriginAllowlist: true}
 	case "connect", "startBridge":
+		origins, err := newOriginAllowlist(req.AllowedOrigins)
+		if err != nil {
+			return response{ID: req.ID, Error: err.Error()}
+		}
 		bridgeOnly := req.Type == "startBridge" || req.BridgeOnly
 		tlsConfig := req.WebSocketTLS
 		if req.LocalWSS || (bridgeOnly && tlsConfig == nil) {
-			var err error
 			tlsConfig, err = localWebSocketTLS()
 			if err != nil && req.AuthorizeWSS {
 				if err := setupLocalWSS(); err != nil {
@@ -103,7 +109,7 @@ func handleRequest(session *mqttSession, body []byte) response {
 				return response{ID: req.ID, ErrorCode: "local_wss_setup_required", Error: err.Error()}
 			}
 		}
-		if err := session.connect(req.Connection, tlsConfig, bridgeOnly); err != nil {
+		if err := session.connect(req.Connection, tlsConfig, bridgeOnly, origins); err != nil {
 			return response{ID: req.ID, Error: err.Error()}
 		}
 		reply := response{

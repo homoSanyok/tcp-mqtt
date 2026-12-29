@@ -24,6 +24,7 @@ export function Header({ isComponentMissing, isConnected }: HeaderProps): ReactN
         </TabsTrigger>
         {/* TODO: Добавить вкладку «Обновить» после реализации обновления локального компонента. */}
         {isComponentMissing && <TabsTrigger value="update">Download</TabsTrigger>}
+        {!isComponentMissing && <TabsTrigger value="trustedSites">Trusted sites</TabsTrigger>}
         <TabsTrigger value="remove" disabled={isComponentMissing}>
           Uninstall
         </TabsTrigger>

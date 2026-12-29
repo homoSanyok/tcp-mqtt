@@ -10,6 +10,7 @@ import { Installation } from './components/Installation';
 import { Monitoring } from './components/Monitoring';
 import { Remove } from './components/Remove';
 import { Status } from './components/Status';
+import { TrustedOrigins } from './components/TrustedOrigins';
 import { ConnectionSetupError, useConnect } from './hooks/useConnect';
 import type { ConnectionPhase, ConnectStatus } from './hooks/useConnect';
 import { useForm } from './hooks/useForm';
@@ -65,7 +66,7 @@ export function Layout(): ReactNode {
         className="h-[600px] gap-3.5 overflow-x-hidden overflow-y-auto p-4 [body:has(&)]:overflow-hidden"
         value={location}
         onValueChange={(value) => {
-          if (value === 'home' || value === 'remove') {
+          if (value === 'home' || value === 'trustedSites' || value === 'remove') {
             setLocation(value);
           }
         }}
@@ -87,6 +88,9 @@ export function Layout(): ReactNode {
               )}
             </>
           )}
+        </TabsContent>
+        <TabsContent value="trustedSites" className="flex-none">
+          <TrustedOrigins locked={phase !== 'idle'} />
         </TabsContent>
         <TabsContent value="remove" className="flex-none">
           <Remove />

@@ -39,7 +39,7 @@ func (s *mqttSession) isConnected() bool {
 	return s.socket != nil && s.socket.isOpen() && (s.client == nil || s.client.IsConnectionOpen())
 }
 
-func (s *mqttSession) connect(cfg mqttConfig, tlsConfig *webSocketTLSConfig, bridgeOnly bool) error {
+func (s *mqttSession) connect(cfg mqttConfig, tlsConfig *webSocketTLSConfig, bridgeOnly bool, origins originAllowlist) error {
 	if s.isConnected() {
 		return errors.New("an MQTT connection is already open")
 	}
@@ -70,7 +70,7 @@ func (s *mqttSession) connect(cfg mqttConfig, tlsConfig *webSocketTLSConfig, bri
 		}
 	}
 
-	socket, err := startWebSocket(broker.Host, tlsConfig, bridgeOnly, cfg, s.reportBrokerFailure)
+	socket, err := startWebSocket(broker.Host, tlsConfig, bridgeOnly, cfg, origins, s.reportBrokerFailure)
 	if err != nil {
 		return err
 	}

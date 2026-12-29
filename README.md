@@ -67,6 +67,20 @@ The host is available for [macOS on Apple Silicon and Linux x86-64](#macos-apple
   <img src="./extension/public/connected.png" width="320" alt="The bridge is connected. The tcp-mqtt popup shows the local WSS address and MQTT messages.">
 </p>
 
+### Trusted sites
+
+The extension trusts these web MQTT clients by default.
+
+| Web client | Trusted origin |
+| --- | --- |
+| [MQTTX Web](https://mqttx.app/web-client/) | `https://mqttx.app` |
+| [HiveMQ WebSocket Client](https://www.hivemq.com/demos/websocket-client/) | `https://www.hivemq.com` |
+| [flespi MQTT Board](https://mqttboard.flespi.io/) | `https://mqttboard.flespi.io` |
+| [Eclipse Paho JavaScript Utility](https://eclipse.dev/paho/clients/js/utility/index.html) | `https://eclipse.dev` |
+| [mqtt-admin](https://hobbyquaker.github.io/mqtt-admin/) | `https://hobbyquaker.github.io` |
+
+The extension reads this list from [trusted-origins.json](./extension/public/trusted-origins.json). Stop the bridge to add or remove your own sites in the **Trusted sites** tab. HTTP and HTTPS pages on `localhost` and `127.0.0.1` are trusted automatically on any port.
+
 ### Connection error
 
 <p align="center">
@@ -280,7 +294,7 @@ The `startBridge` command specifies the broker’s TCP address and starts the WS
 You can set `clientId`, `username`, and `password` in `connection`. The host inserts `clientId` into the outgoing `CONNECT` packet when present. If `username` is set, the host uses the username and password from `connection`. When these fields are empty, the host preserves the values sent by the client. A response with `bridgeCredentials: true` indicates support for these settings.
 
 ```json
-{"id":"6","type":"startBridge","connection":{"broker":"tcp://broker.example.com:1883"}}
+{"id":"6","type":"startBridge","connection":{"broker":"tcp://broker.example.com:1883"},"allowedOrigins":["https://mqttx.app"]}
 {"id":"6","ok":true,"wssUrl":"wss://localhost:1883","mqttOverWs":true,"bridgeCredentials":true}
 ```
 
@@ -288,7 +302,7 @@ You can set `clientId`, `username`, and `password` in `connection`. The host ins
 
 A standard MQTT client connects to `wssUrl` using the `mqtt` WebSocket subprotocol. The bridge forwards binary MQTT data between the WebSocket and the TCP connection to the broker. Each client has its own MQTT session with a Client ID, credentials, and protocol version.
 
-The listener accepts WebSocket connections on any URL path without a token.
+The `startBridge` listener accepts any URL path without a token. Both `startBridge` and `connect` reject handshakes with a missing, `null`, or untrusted `Origin`. Each `allowedOrigins` entry is an exact HTTP or HTTPS origin with the scheme, host, and any non-default port. An omitted or empty list permits only the automatically trusted local origins. The `hello` reply includes `originAllowlist: true` when the host supports this policy.
 
 The `connect` command also supports a single client that sends JSON commands as text over WebSocket without the MQTT subprotocol.
 
@@ -312,7 +326,7 @@ The extension popup sends `startBridge` and uses the returned `wssUrl`.
 Native Messaging clients can provide their own certificate through `webSocketTLS` using absolute `certFile` and `keyFile` paths to PEM files.
 
 ```json
-{"id":"6","type":"connect","connection":{"broker":"tcp://127.0.0.1:1883","clientId":"tcp-mqtt-demo"},"webSocketTLS":{"certFile":"/path/cert.pem","keyFile":"/path/key.pem"}}
+{"id":"6","type":"connect","connection":{"broker":"tcp://127.0.0.1:1883","clientId":"tcp-mqtt-demo"},"webSocketTLS":{"certFile":"/path/cert.pem","keyFile":"/path/key.pem"},"allowedOrigins":["https://mqttx.app"]}
 ```
 
 With this setting, `connect` returns `wsUrl` and `wssUrl` on the same port. The Go host distinguishes HTTP from TLS using the first bytes of the incoming connection. An MQTT client can use either address.

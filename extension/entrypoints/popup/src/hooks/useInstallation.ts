@@ -13,13 +13,13 @@ export function useInstallation(nativeHostError?: Error): ComponentState {
 
     async function readComponent(): Promise<void> {
       try {
-        const reply: unknown = await browser.runtime.sendNativeMessage(nativeHostName, { id: 'status', type: 'status' });
-        const supportsStatus = typeof reply === 'object' && reply !== null &&
-          'id' in reply && reply.id === 'status' && 'ok' in reply && reply.ok === true &&
-          'connected' in reply && typeof reply.connected === 'boolean';
+        const reply: unknown = await browser.runtime.sendNativeMessage(nativeHostName, { id: 'hello', type: 'hello' });
+        const supportsOriginAllowlist = typeof reply === 'object' && reply !== null &&
+          'id' in reply && reply.id === 'hello' && 'ok' in reply && reply.ok === true &&
+          'originAllowlist' in reply && reply.originAllowlist === true;
 
         if (active) {
-          setState([true, !supportsStatus || nativeHostError !== undefined]);
+          setState([true, !supportsOriginAllowlist || nativeHostError !== undefined]);
         }
       } catch (error) {
         if (active) {

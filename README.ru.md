@@ -67,6 +67,20 @@
   <img src="./extension/public/connected.png" width="320" alt="Мост подключён. В окне tcp-mqtt видны локальный WSS-адрес и MQTT-сообщения.">
 </p>
 
+### Доверенные сайты
+
+Расширение доверяет этим веб-клиентам MQTT по умолчанию.
+
+| Веб-клиент | Доверенный `Origin` |
+| --- | --- |
+| [MQTTX Web](https://mqttx.app/web-client/) | `https://mqttx.app` |
+| [HiveMQ WebSocket Client](https://www.hivemq.com/demos/websocket-client/) | `https://www.hivemq.com` |
+| [flespi MQTT Board](https://mqttboard.flespi.io/) | `https://mqttboard.flespi.io` |
+| [Eclipse Paho JavaScript Utility](https://eclipse.dev/paho/clients/js/utility/index.html) | `https://eclipse.dev` |
+| [mqtt-admin](https://hobbyquaker.github.io/mqtt-admin/) | `https://hobbyquaker.github.io` |
+
+Расширение читает список из [trusted-origins.json](./extension/public/trusted-origins.json). Чтобы добавить или удалить свой сайт во вкладке **Trusted sites**, останови мост. HTTP- и HTTPS-страницы на `localhost` и `127.0.0.1` автоматически разрешены на любом порту.
+
 ### Ошибка подключения
 
 <p align="center">
@@ -280,7 +294,7 @@ WXT открывает Chrome с постоянным профилем `extensio
 В `connection` можно указать `clientId`, `username` и `password`. Если задан `clientId`, Go-хост подставляет его в исходящий `CONNECT`. Если задан `username`, хост использует логин и пароль из `connection`. Когда эти поля пустые, хост сохраняет параметры, которые передал клиент. Ответ `bridgeCredentials: true` означает, что хост поддерживает эти настройки.
 
 ```json
-{"id":"6","type":"startBridge","connection":{"broker":"tcp://broker.example.com:1883"}}
+{"id":"6","type":"startBridge","connection":{"broker":"tcp://broker.example.com:1883"},"allowedOrigins":["https://mqttx.app"]}
 {"id":"6","ok":true,"wssUrl":"wss://localhost:1883","mqttOverWs":true,"bridgeCredentials":true}
 ```
 
@@ -288,7 +302,7 @@ WXT открывает Chrome с постоянным профилем `extensio
 
 Стандартный MQTT-клиент подключается к `wssUrl` и использует WebSocket-подпротокол `mqtt`. Мост передаёт двоичные данные MQTT в TCP-соединение с брокером и обратно. У каждого клиента свой MQTT-сеанс с его Client ID, учётными данными и версией протокола.
 
-Слушатель принимает WebSocket на любом пути без токена.
+Слушатель `startBridge` принимает WebSocket на любом пути без токена. Для `startBridge` и `connect` хост отклоняет рукопожатие, если `Origin` отсутствует, равен `null` или не входит в список доверенных. Записи `allowedOrigins` содержат точные HTTP- или HTTPS-источники со схемой, хостом и портом, если он отличается от стандартного. Если список пуст или отсутствует, разрешены только автоматически доверенные локальные адреса. Хост с поддержкой этой политики возвращает `originAllowlist: true` в ответ на `hello`.
 
 Обычная команда `connect` также поддерживает одного клиента с текстовыми JSON-командами через WebSocket без MQTT-подпротокола.
 
@@ -312,7 +326,7 @@ WXT открывает Chrome с постоянным профилем `extensio
 Клиенты Native Messaging могут также выбрать свой сертификат через `webSocketTLS` с абсолютными путями `certFile` и `keyFile` к PEM-файлам.
 
 ```json
-{"id":"6","type":"connect","connection":{"broker":"tcp://127.0.0.1:1883","clientId":"tcp-mqtt-demo"},"webSocketTLS":{"certFile":"/path/cert.pem","keyFile":"/path/key.pem"}}
+{"id":"6","type":"connect","connection":{"broker":"tcp://127.0.0.1:1883","clientId":"tcp-mqtt-demo"},"webSocketTLS":{"certFile":"/path/cert.pem","keyFile":"/path/key.pem"},"allowedOrigins":["https://mqttx.app"]}
 ```
 
 С этой настройкой `connect` возвращает `wsUrl` и `wssUrl` с одним портом. Go распознаёт HTTP и TLS по началу входящего соединения. MQTT-клиент может использовать любой из этих адресов.

@@ -1,6 +1,9 @@
 import { browser } from 'wxt/browser';
 import { defineBackground } from 'wxt/utils/define-background';
 
+import { readTrustedOrigins, webClientOrigin } from '@/lib/trusted-origins';
+import type { TrustedOriginUpdateResult } from '@/lib/trusted-origins';
+
 interface MqttSettings {
   broker: string;
   clientId: string;
@@ -48,7 +51,10 @@ const statusIntervalMs = 1_000;
 
 type PopupPort = ReturnType<typeof browser.runtime.connect>;
 type NativePort = ReturnType<typeof browser.runtime.connectNative>;
-type NativeCommand = MqttCommand | { type: 'status' };
+type StartCommand = Extract<MqttCommand, { type: 'startBridge' }>;
+type NativeCommand =
+  | (StartCommand & { allowedOrigins: string[] })
+  | { type: 'hello' | 'status' | 'disconnect' };
 
 interface NativeTraffic {
   sent: number;
@@ -64,6 +70,7 @@ interface NativeReply {
   connected?: boolean;
   mqttOverWs?: boolean;
   bridgeCredentials?: boolean;
+  originAllowlist?: boolean;
   mqttVersions?: string[];
   brokerError?: string;
   traffic?: NativeTraffic;
@@ -99,6 +106,7 @@ function isNativeReply(reply: unknown): reply is NativeReply {
     (!('wssUrl' in reply) || typeof reply.wssUrl === 'string') &&
     (!('mqttOverWs' in reply) || typeof reply.mqttOverWs === 'boolean') &&
     (!('bridgeCredentials' in reply) || typeof reply.bridgeCredentials === 'boolean') &&
+    (!('originAllowlist' in reply) || typeof reply.originAllowlist === 'boolean') &&
     (!('brokerError' in reply) || typeof reply.brokerError === 'string') &&
     (!('mqttVersions' in reply) || (Array.isArray(reply.mqttVersions) &&
       reply.mqttVersions.every((version: unknown) => typeof version === 'string'))) &&
@@ -112,6 +120,8 @@ export default defineBackground(() => {
   let state: MqttState = { phase: 'idle' };
   let nativePort: NativePort | undefined;
   let pending: NativeCommand['type'] | undefined;
+  let startRequest: StartCommand | undefined;
+  let originUpdates = Promise.resolve();
   let usesBrokerSettings = false;
   let replyTimer: ReturnType<typeof setTimeout> | undefined;
   let statusTimer: ReturnType<typeof setInterval> | undefined;
@@ -135,6 +145,7 @@ export default defineBackground(() => {
     clearTimeout(replyTimer);
     clearInterval(statusTimer);
     pending = undefined;
+    startRequest = undefined;
     const port = nativePort;
     nativePort = undefined;
     port?.disconnect();
@@ -179,6 +190,20 @@ export default defineBackground(() => {
     finish(reply.error ?? 'Go-хост отклонил запрос.');
   }
 
+  async function startWithTrustedOrigins(port: NativePort, command: StartCommand): Promise<void> {
+    try {
+      await originUpdates;
+      const allowedOrigins = await readTrustedOrigins();
+      if (nativePort === port) {
+        send({ ...command, allowedOrigins });
+      }
+    } catch (error) {
+      if (nativePort === port) {
+        finish(error instanceof Error ? error.message : 'Could not load trusted sites.');
+      }
+    }
+  }
+
   function handleNativeReply(port: NativePort, reply: unknown): void {
     if (nativePort !== port || !isNativeReply(reply)) {
       return;
@@ -200,6 +225,16 @@ export default defineBackground(() => {
       return;
     }
     switch (reply.id) {
+      case 'hello': {
+        const command = startRequest;
+        startRequest = undefined;
+        if (reply.originAllowlist !== true || !command) {
+          finish('Переустановите Go-хост из текущей версии проекта.', 'nativeHost');
+          return;
+        }
+        void startWithTrustedOrigins(port, command);
+        break;
+      }
       case 'startBridge':
         if (!reply.wssUrl || reply.mqttOverWs !== true || (usesBrokerSettings && reply.bridgeCredentials !== true)) {
           finish('Переустановите Go-хост из текущей версии проекта.', 'nativeHost');
@@ -256,6 +291,7 @@ export default defineBackground(() => {
     }
 
     usesBrokerSettings = command.connection.clientId !== '' || command.connection.username !== undefined;
+    startRequest = command;
     setState({ phase: 'connecting', setupRequired: command.authorizeLocalWss ? 'localWss' : undefined });
     try {
       const port = browser.runtime.connectNative(nativeHostName);
@@ -273,11 +309,43 @@ export default defineBackground(() => {
           finish(error ?? 'Go-хост закрыл соединение.');
         }
       });
-      send(command);
+      send({ type: 'hello' });
     } catch (error) {
       finish(error instanceof Error ? error.message : 'Не удалось запустить Go-хост.', 'nativeHost');
     }
   }
+
+  browser.runtime.onMessage.addListener((message: unknown, sender, sendResponse: (result: TrustedOriginUpdateResult) => void) => {
+    if (sender.url !== browser.runtime.getURL('/popup.html') || typeof message !== 'object' || message === null ||
+      !('type' in message) || message.type !== 'updateTrustedOrigin' ||
+      !('origin' in message) || typeof message.origin !== 'string' || webClientOrigin(message.origin) !== message.origin ||
+      !('allowed' in message) || typeof message.allowed !== 'boolean') {
+      return;
+    }
+    if (state.phase !== 'idle') {
+      sendResponse({ error: 'Stop the bridge to edit trusted sites.' });
+      return;
+    }
+
+    const { origin, allowed } = message;
+    const update = originUpdates.then(async () => {
+      const origins = new Set(await readTrustedOrigins());
+      if (allowed) {
+        origins.add(origin);
+      } else {
+        origins.delete(origin);
+      }
+      const next = [...origins];
+      await browser.storage.local.set({ trustedWebOrigins: next });
+      return next;
+    });
+    originUpdates = update.then(() => undefined, () => undefined);
+    void update.then(
+      (origins) => sendResponse({ origins }),
+      () => sendResponse({ error: 'Could not save trusted sites.' }),
+    );
+    return true;
+  });
 
   browser.runtime.onConnect.addListener((popup) => {
     if (popup.name !== 'tcp-mqtt-popup' || popup.sender?.url !== browser.runtime.getURL('/popup.html')) {

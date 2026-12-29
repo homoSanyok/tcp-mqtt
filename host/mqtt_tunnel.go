@@ -86,6 +86,11 @@ func (d *mqttDisconnectDetector) observe(data []byte) bool {
 }
 
 func (s *webSocketSession) serveMQTT(w http.ResponseWriter, r *http.Request) {
+	// Reject untrusted clients before opening a broker connection.
+	if !s.allowedOrigins.allows(r) {
+		http.Error(w, "WebSocket origin is not allowed", http.StatusForbidden)
+		return
+	}
 	s.mu.Lock()
 	ready := s.ready && !s.closed
 	s.mu.Unlock()
@@ -109,8 +114,7 @@ func (s *webSocketSession) serveMQTT(w http.ResponseWriter, r *http.Request) {
 	upgrader := websocket.Upgrader{
 		HandshakeTimeout: webSocketTimeout,
 		Subprotocols:     []string{"mqtt", "mqttv3.1"},
-		// The local listener accepts MQTT clients hosted on external sites.
-		CheckOrigin: func(*http.Request) bool { return true },
+		CheckOrigin:      s.allowedOrigins.allows,
 	}
 	socket, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
